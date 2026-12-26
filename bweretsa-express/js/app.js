@@ -1,0 +1,225 @@
+// Bweretsa Express: starts the app, shows the menu, and moves between pages.
+import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js';
+import { loadPublicData, setting, introVideo } from './data.js';
+import { SITE_NAME, TAGLINE } from './config.js';
+import * as pub from './pages/public.js';
+import * as shop from './pages/shop.js';
+import * as acc from './pages/account.js';
+import * as adm from './pages/admin.js';
+import * as adm2 from './pages/admin2.js';
+import * as adm3 from './pages/admin3.js';
+import './chat.js';
+
+const cameFrom = location.hash; // so we can notice email-verification links
+const A = { auth: true };
+const S = (area) => ({ auth: true, area });
+const routes = [
+  ['/', pub.home], ['/how', pub.how], ['/agree', pub.agree], ['/prices', pub.prices], ['/stories', pub.stories], ['/partners', pub.partners],
+  ['/about', pub.about], ['/help', pub.help], ['/contact', pub.help], ['/terms', pub.terms], ['/privacy', pub.privacy],
+  ['/login', pub.login], ['/register', pub.register], ['/forgot', pub.forgot], ['/reset', pub.reset],
+  ['/shop', shop.shop], ['/shop/c/:id', shop.category], ['/product/:id', shop.product], ['/search', shop.search], ['/cart', shop.cartPage],
+  ['/review', shop.review, A], ['/handoff/:id', shop.handoff, A], ['/sent/:id', shop.sent, A],
+  ['/watch', acc.watch, A], ['/account', acc.profile, A], ['/account/profile/edit', acc.profileEdit, A],
+  ['/account/orders', acc.orders, A], ['/account/orders/:id', acc.orderDetail, A],
+  ['/account/notifications', acc.notifications, A], ['/account/messages', acc.messages, A],
+  ['/admin/login', adm.adminLogin],
+  ['/admin', adm.dashboard, S('staff-any')], ['/admin/orders', adm.orders, S('orders')], ['/admin/orders/:id', adm.orderDetail, S('orders')],
+  ['/admin/products', adm.products, S('products')], ['/admin/products/new', adm.productForm, S('products')], ['/admin/products/:id', adm.productForm, S('products')],
+  ['/admin/categories', adm.categories, S('categories')], ['/admin/pricing', adm.pricing, S('pricing')],
+  ['/admin/customers', adm.customers, S('customers')], ['/admin/customers/:id', adm.customerProfile, S('customers')],
+  ['/admin/reports', adm.reports, S('reports')], ['/admin/staff', adm.staff, S('staff')], ['/admin/settings', adm.settings, S('settings')],
+  ['/admin/privacy', adm.privacyAudit, S('settings')], ['/admin/profile', adm.adminProfile, S('staff-any')],
+  ['/admin/trip', adm2.trip, S('orders')], ['/admin/messages', adm2.messages, S('messages')], ['/admin/reviews', adm2.reviews, S('settings')],
+  ['/admin/partners', adm2.partners, S('settings')], ['/admin/discounts', adm2.discounts, S('settings')], ['/admin/flyer', adm3.flyer, S('settings')],
+];
+const ADMIN_NAV = [
+  ['/admin', 'Dashboard', 'staff-any'], ['/admin/orders', 'Orders', 'orders'], ['/admin/trip', 'Trip planner', 'orders'],
+  ['/admin/messages', 'Messages', 'messages'], ['/admin/products', 'Products', 'products'], ['/admin/categories', 'Categories', 'categories'],
+  ['/admin/pricing', 'Internal pricing', 'pricing'], ['/admin/customers', 'Customers', 'customers'], ['/admin/reviews', 'Reviews & photos', 'settings'],
+  ['/admin/partners', 'Partners', 'settings'], ['/admin/discounts', 'Discounts', 'settings'], ['/admin/reports', 'Reports', 'reports'],
+  ['/admin/flyer', 'Flyer maker', 'settings'], ['/admin/staff', 'Staff accounts', 'staff'], ['/admin/settings', 'Business settings', 'settings'],
+  ['/admin/privacy', 'Privacy & audit', 'settings'], ['/admin/profile', 'My profile', 'staff-any'],
+];
+const allowed = (area) => (area === 'staff-any' ? state.isStaff : area === 'pricing' || area === 'reports' ? can('settings') : can(area));
+let leaveFns = [], installEvent = null, welcomeChecked = false, notifChan = null;
+
+function match(path) {
+  const parts = path.split('/').filter(Boolean);
+  for (const [pat, fn, opts = {}] of routes) {
+    const pp = pat.split('/').filter(Boolean);
+    if (pp.length !== parts.length) continue;
+    const params = {};
+    if (pp.every((seg, i) => seg.startsWith(':') ? ((params[seg.slice(1)] = decodeURIComponent(parts[i])), true) : seg === parts[i])) return { fn, opts, params };
+  }
+  return null;
+}
+
+// ------------------------------------------------------------ shell (menu, tabs, footer)
+function renderShell() {
+  const loggedIn = !!state.session;
+  const { path } = hashParts();
+  const onAdmin = path.startsWith('/admin');
+  const links = [['/', 'Home'], ['/shop', 'Shop'], ['/how', 'How it works'], ['/help', 'Help']];
+  const banner = setting('banner_text');
+  const phone = setting('contact_phone'), email = setting('contact_email');
+  document.body.classList.toggle('has-tabs', loggedIn && !onAdmin);
+  $('#app').innerHTML = h`
+    <header class="topbar"><div class="wrap">
+      <a class="brand" href="#/"><img src="logo-mark.svg" alt="" width="34" height="34"><span>${SITE_NAME}</span></a>
+      <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">&#9776;</button>
+      <nav class="nav" id="nav" aria-label="Main">
+        ${links.map(([p, t]) => h`<a href="#${p}" data-p="${p}">${t}</a>`)}
+        <a href="#/cart" data-p="/cart" aria-label="Cart">&#128722; Cart<span class="badge-count" id="cartCount" ${cart.count() ? '' : 'hidden'}>${cart.count()}</span></a>
+        ${loggedIn ? h`
+          <button class="link" id="bellBtn" aria-label="Notifications">&#128276;<span class="badge-count" id="bellCount" ${state.unread ? '' : 'hidden'}>${state.unread}</span></button>
+          <a href="#/account/orders" data-p="/account/orders">My orders</a>
+          <a href="#/account" data-p="/account">Profile</a>
+          ${state.isStaff ? h`<a href="#/admin" data-p="/admin">Staff area</a>` : ''}
+          <button class="link" id="logoutBtn">Sign out</button>` : h`<a class="btn sm" href="#/login" data-p="/login">Sign in</a>`}
+        <button class="link" id="installBtn" hidden>Install app</button>
+      </nav>
+    </div></header>
+    ${banner ? h`<div class="banner" role="status">${banner}</div>` : ''}
+    <main><div class="wrap" id="outlet"></div></main>
+    <footer class="foot"><div class="wrap">
+      <b>${SITE_NAME}</b> &middot; ${TAGLINE}<br>
+      Mitundu Market &middot; Lilongwe Town &middot; Bunda, Lilongwe, Malawi<br>
+      ${phone ? h`Business phone: <a href="tel:${phone}">${phone}</a> &middot; ` : ''}${email ? h`<a href="mailto:${email}">${email}</a> &middot; ` : ''}<a href="#/help">Help</a> &middot; <a href="#/terms">Terms</a> &middot; <a href="#/privacy">Privacy</a> &middot; <a href="#/admin/login">Staff sign in</a>
+      <div class="small" style="margin-top:6px">No online payment. You pay the business directly, outside the app.</div>
+    </div></footer>
+    <nav class="tabs" aria-label="App tabs">
+      <a href="#/" data-p="/"><b>&#8962;</b>Home</a><a href="#/search" data-p="/search"><b>&#128269;</b>Search</a>
+      <a href="#/account/orders" data-p="/account/orders"><b>&#128230;</b>Orders</a><a href="#/account" data-p="/account"><b>&#128100;</b>Profile</a>
+    </nav>`.toString();
+  if (installEvent) $('#installBtn').hidden = false;
+  highlightNav();
+}
+function highlightNav() {
+  const { path } = hashParts();
+  const act = (a) => a.dataset.p === path || (a.dataset.p !== '/' && a.dataset.p !== '/admin' && path.startsWith(a.dataset.p + '/'));
+  $$('#nav [data-p], .tabs [data-p], .side [data-p]').forEach((a) => a.classList.toggle('active', act(a)));
+}
+function updateBadges() {
+  const c = $('#bellCount'); if (c) { c.textContent = state.unread; c.hidden = !state.unread; }
+  const k = $('#cartCount'); if (k) { k.textContent = cart.count(); k.hidden = !cart.count(); }
+}
+
+// ------------------------------------------------------------ routing
+async function route() {
+  leaveFns.forEach((f) => { try { f(); } catch { /* ignore */ } }); leaveFns = [];
+  const { path, query } = hashParts();
+  const m = match(path);
+  const outlet = $('#outlet');
+  if (!outlet) return;
+  const wantTabs = !!state.session && !path.startsWith('/admin');
+  if (document.body.classList.contains('has-tabs') !== wantTabs) { renderShell(); return route(); }
+  window.scrollTo(0, 0);
+  $('#nav')?.classList.remove('open');
+  if (!m) { outlet.innerHTML = '<div class="card center"><h2>Page not found</h2><p><a class="btn" href="#/">Go to the home page</a></p></div>'; return; }
+  if (m.opts.auth && !state.session) {
+    go((path.startsWith('/admin') ? '/admin/login?next=' : '/login?next=') + encodeURIComponent(path)); return;
+  }
+  if (m.opts.area && !allowed(m.opts.area)) {
+    outlet.innerHTML = '<div class="card center narrow"><h2>Staff area</h2><p>Your account does not have access to this page. If you think this is a mistake, ask the owner.</p><a class="btn" href="#/">Home</a></div>'; return;
+  }
+  if (state.session && state.customer && !state.isStaff && !welcomeChecked && !state.customer.welcome_video_seen && introVideo() && path !== '/watch') {
+    welcomeChecked = true; go('/watch'); return;
+  }
+  welcomeChecked = true;
+  if (path.startsWith('/admin') && path !== '/admin/login') {
+    outlet.innerHTML = h`<div class="admin"><nav class="side no-print" aria-label="Staff menu">${ADMIN_NAV.filter(([, , a]) => allowed(a)).map(([p, t]) => h`<a href="#${p}" data-p="${p}">${t}</a>`)}</nav><div id="view"></div></div>`.toString();
+  } else outlet.innerHTML = '<div id="view"></div>';
+  const view = $('#view');
+  view.innerHTML = '<p class="loading">Loading...</p>';
+  highlightNav();
+  const ctx = { view, params: m.params, query, onLeave: (f) => leaveFns.push(f), render: (r) => { view.innerHTML = String(r); } };
+  document.title = SITE_NAME;
+  try { await m.fn(ctx); } catch (e) {
+    console.error(e);
+    view.innerHTML = h`<div class="card"><h2>Sorry, something went wrong</h2><p class="err">${errMsg(e)}</p><p><button class="btn" onclick="location.reload()">Try again</button></p></div>`.toString();
+  }
+  highlightNav(); updateBadges();
+}
+
+// ------------------------------------------------------------ session and notifications
+async function loadCustomer() {
+  if (!state.session) { state.customer = null; state.role = 'customer'; state.isStaff = false; return; }
+  const { data } = await sb.from('customers').select('*').eq('user_id', state.session.user.id).maybeSingle();
+  state.customer = data || null;
+  state.role = data && data.account_status === 'active' ? data.role : 'customer';
+  state.isStaff = state.role !== 'customer';
+}
+export async function refreshCustomer() { await loadCustomer(); renderShell(); }
+async function loadNotifs() {
+  if (!state.session) { state.notifs = []; state.unread = 0; return; }
+  const { data } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(40);
+  state.notifs = data || [];
+  state.unread = state.notifs.filter((n) => !n.read).length;
+}
+function listenNotifs() {
+  if (notifChan) { sb.removeChannel(notifChan); notifChan = null; }
+  if (!state.session) return;
+  const uid = state.session.user.id;
+  notifChan = sb.channel('notifs-' + uid)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + uid }, (p) => {
+      state.notifs.unshift(p.new); state.unread++; updateBadges(); toast(p.new.text);
+    }).subscribe();
+}
+function openBell() {
+  let panel = $('#notifPanel');
+  if (panel) { panel.remove(); return; }
+  panel = document.createElement('div'); panel.id = 'notifPanel'; panel.className = 'notif-panel';
+  panel.innerHTML = (state.notifs.length
+    ? state.notifs.slice(0, 12).map((n) => `<a class="n ${n.read ? '' : 'unread'}" href="${esc(n.link || '#/account/notifications')}">${esc(n.text)}<br><small>${esc(fmtDateTime(n.created_at))}</small></a>`).join('')
+    : '<p class="center muted" style="padding:16px">No notifications yet.</p>') + '<a class="n center" href="#/account/notifications"><b>See all notifications</b></a>';
+  document.body.appendChild(panel);
+  panel.addEventListener('click', () => panel.remove());
+  if (state.unread) {
+    state.unread = 0; state.notifs.forEach((n) => { n.read = true; }); updateBadges();
+    sb.from('notifications').update({ read: true }).eq('user_id', state.session.user.id).eq('read', false).then(() => {});
+  }
+}
+
+function setupScreen(msg) {
+  $('#app').innerHTML = h`<div class="wrap narrow" style="padding:40px 16px"><div class="card">
+    <h2>Almost ready</h2><p>${msg}</p>
+    <ol><li>Open <b>js/config.js</b> and paste your Supabase project URL and anon key.</li>
+    <li>Run <b>supabase/schema.sql</b> in the Supabase SQL Editor.</li>
+    <li>Upload the files again and refresh this page.</li></ol>
+    <p class="small muted">The step-by-step guide is in README.md.</p></div></div>`.toString();
+}
+
+// ------------------------------------------------------------ start
+async function boot() {
+  if (!configured || !sb) { setupScreen('The app does not know your database yet.'); return; }
+  try { await loadPublicData(); } catch (e) { console.error(e); setupScreen('The database is not ready: ' + errMsg(e)); return; }
+  const { data } = await sb.auth.getSession();
+  state.session = data.session;
+  await loadCustomer(); await loadNotifs();
+  renderShell(); listenNotifs();
+  await route();
+  if (/type=signup|type=email|type=magiclink/.test(cameFrom) && state.session) toast('Your email is verified. Welcome!', 'success');
+  if (/type=recovery/.test(cameFrom)) go('/reset');
+
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+    state.session = session; welcomeChecked = false;
+    await loadCustomer(); await loadNotifs(); listenNotifs(); renderShell();
+    if (event === 'PASSWORD_RECOVERY') { go('/reset'); return; }
+    await route();
+  });
+  window.addEventListener('hashchange', route);
+  window.addEventListener('cartchange', updateBadges);
+  window.addEventListener('online', () => queue.flush());
+  queue.flush();
+  document.addEventListener('click', async (e) => {
+    if (e.target.closest('#menuBtn')) { const n = $('#nav'); const open = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', open); }
+    else if (e.target.closest('#logoutBtn')) { await acc.signOutFlow(); }
+    else if (e.target.closest('#bellBtn')) { e.stopPropagation(); openBell(); }
+    else if (e.target.closest('#installBtn') && installEvent) { installEvent.prompt(); installEvent = null; $('#installBtn').hidden = true; }
+    else if (!e.target.closest('#notifPanel')) $('#notifPanel')?.remove();
+  });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; const b = $('#installBtn'); if (b) b.hidden = false; });
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+boot();

@@ -1,0 +1,8 @@
+{
+  "name": "bweretsa-express",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bweretsa Express website and installable app (no build step needed).",
+  "scripts": { "test": "node --test", "start": "npx serve ." }
+}

@@ -1,0 +1,7 @@
+<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Bweretsa Express basket logo (original)">
+<circle cx="60" cy="60" r="56" fill="#1F4D3A"/><circle cx="60" cy="60" r="50" fill="none" stroke="#C8963E" stroke-width="2"/>
+<path d="M40 62 C40 38 80 38 80 62" fill="none" stroke="#FAF6EC" stroke-width="4" stroke-linecap="round"/>
+<path d="M60 44 C52 38 54 28 66 26 C68 36 66 42 60 44 Z" fill="#C8963E"/>
+<path d="M30 62 H90 L82 92 Q81 95 78 95 H42 Q39 95 38 92 Z" fill="#C8963E"/>
+<path d="M45 66 L47 92 M60 66 V93 M75 66 L73 92" stroke="#1F4D3A" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M13 68 H24 M17 76 H27 M15 84 H25" stroke="#C8963E" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
