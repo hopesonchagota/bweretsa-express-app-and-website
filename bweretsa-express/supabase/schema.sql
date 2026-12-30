@@ -267,7 +267,7 @@ create trigger customers_bi before insert on public.customers for each row execu
 create or replace function public.customers_bu() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not public.is_admin() then
+  if auth.uid() is not null and not public.is_admin() then
     new.role := old.role; new.loyalty_override := old.loyalty_override; new.customer_code := old.customer_code;
     new.email := old.email; new.user_id := old.user_id; new.account_status := old.account_status;
   end if;

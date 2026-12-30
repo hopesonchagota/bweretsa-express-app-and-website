@@ -2,6 +2,7 @@
 import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js';
 import { loadPublicData, setting, introVideo } from './data.js';
 import { SITE_NAME, TAGLINE } from './config.js';
+import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js';
 import * as pub from './pages/public.js';
 import * as shop from './pages/shop.js';
 import * as acc from './pages/account.js';
@@ -81,6 +82,11 @@ function renderShell() {
       </nav>
     </div></header>
     ${banner ? h`<div class="banner" role="status">${banner}</div>` : ''}
+    ${loggedIn && shouldPromptBanner() ? h`<div class="banner" id="notifBanner" role="region" aria-label="Enable notifications" style="background:#FFF1D6;color:#0B2545;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap">
+      <span>&#128276; Turn on pop-up notifications for orders &amp; chat messages</span>
+      <button type="button" class="btn sm" id="enableNotifBannerBtn">Allow notifications</button>
+      <button type="button" class="btn sm ghost" id="dismissNotifBannerBtn">Later</button>
+    </div>` : ''}
     <main><div class="wrap" id="outlet"></div></main>
     <footer class="foot"><div class="wrap">
       <b>${SITE_NAME}</b> &middot; ${TAGLINE}<br>
@@ -163,18 +169,47 @@ function listenNotifs() {
   const uid = state.session.user.id;
   notifChan = sb.channel('notifs-' + uid)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + uid }, (p) => {
-      state.notifs.unshift(p.new); state.unread++; updateBadges(); toast(p.new.text);
+      state.notifs.unshift(p.new);
+      state.unread++;
+      updateBadges();
+      toast(p.new.text);
+      showPopupNotif(p.new);
     }).subscribe();
 }
 function openBell() {
   let panel = $('#notifPanel');
   if (panel) { panel.remove(); return; }
+  const perm = notifPermission();
+  const topControl = perm === 'default'
+    ? `<div class="n" style="background:#FFF1D6;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>Get phone pop-up alerts</span><button type="button" class="btn sm" data-enable-notif>Allow</button></div>`
+    : perm === 'granted'
+      ? `<div class="n" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><small class="ok">Phone alerts: ON</small><button type="button" class="btn sm ghost" data-test-notif>Test alert</button></div>`
+      : perm === 'denied'
+        ? `<div class="n"><small class="err">Phone alerts are blocked in browser settings. Enable them in Site Settings to receive pop-ups.</small></div>`
+        : '';
   panel = document.createElement('div'); panel.id = 'notifPanel'; panel.className = 'notif-panel';
-  panel.innerHTML = (state.notifs.length
+  panel.innerHTML = topControl + (state.notifs.length
     ? state.notifs.slice(0, 12).map((n) => `<a class="n ${n.read ? '' : 'unread'}" href="${esc(n.link || '#/account/notifications')}">${esc(n.text)}<br><small>${esc(fmtDateTime(n.created_at))}</small></a>`).join('')
     : '<p class="center muted" style="padding:16px">No notifications yet.</p>') + '<a class="n center" href="#/account/notifications"><b>See all notifications</b></a>';
   document.body.appendChild(panel);
-  panel.addEventListener('click', () => panel.remove());
+  panel.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-enable-notif]')) {
+      e.stopPropagation();
+      const res = await requestPhoneNotifs();
+      panel.remove();
+      $('#notifBanner')?.remove();
+      if (res === 'granted') toast('Phone notifications enabled!', 'success');
+      else if (res === 'denied') toast('Notifications were blocked. You can allow them in browser settings.', 'error');
+      return;
+    }
+    if (e.target.closest('[data-test-notif]')) {
+      e.stopPropagation();
+      await showPopupNotif({ type: 'message', title: 'Bweretsa Express', text: 'Test alert: pop-up notifications are working!', link: state.isStaff ? '#/admin/orders' : '#/account/orders' });
+      panel.remove();
+      return;
+    }
+    panel.remove();
+  });
   if (state.unread) {
     state.unread = 0; state.notifs.forEach((n) => { n.read = true; }); updateBadges();
     sb.from('notifications').update({ read: true }).eq('user_id', state.session.user.id).eq('read', false).then(() => {});
@@ -199,18 +234,25 @@ async function boot() {
   await loadCustomer(); await loadNotifs();
   renderShell(); listenNotifs();
   await route();
-  const isRecovery = /type=recovery|#\/reset/.test(cameFrom);
-  if (!isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && state.session && !verifyToasted) {
+  const pendingReset = (() => { try { return sessionStorage.getItem('bx_pending_reset') === '1'; } catch { return false; } })();
+  const isRecovery = /type=recovery|#\/reset/.test(cameFrom) || (pendingReset && /[?&]code=/.test(cameFrom));
+  if (isRecovery && state.session) {
+    try { sessionStorage.removeItem('bx_pending_reset'); } catch { /* ignore */ }
+    go('/reset');
+  } else if (!isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && state.session && !verifyToasted) {
     verifyToasted = true;
     toast('Your email is verified. Welcome!', 'success');
   }
-  if (/type=recovery/.test(cameFrom)) go('/reset');
 
   sb.auth.onAuthStateChange(async (event, session) => {
     if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
     state.session = session; welcomeChecked = false;
     await loadCustomer(); await loadNotifs(); listenNotifs(); renderShell();
-    if (event === 'PASSWORD_RECOVERY') { go('/reset'); return; }
+    if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && isRecovery)) {
+      try { sessionStorage.removeItem('bx_pending_reset'); } catch { /* ignore */ }
+      go('/reset');
+      return;
+    }
     if (event === 'SIGNED_IN' && !isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
       verifyToasted = true;
       toast('Your email is verified. Welcome!', 'success');
@@ -225,10 +267,27 @@ async function boot() {
     if (e.target.closest('#menuBtn')) { const n = $('#nav'); const open = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', open); }
     else if (e.target.closest('#logoutBtn')) { await acc.signOutFlow(); }
     else if (e.target.closest('#bellBtn')) { e.stopPropagation(); openBell(); }
+    else if (e.target.closest('#enableNotifBannerBtn')) {
+      const res = await requestPhoneNotifs();
+      $('#notifBanner')?.remove();
+      if (res === 'granted') toast('Phone notifications enabled!', 'success');
+      else if (res === 'denied') toast('Notifications were blocked. You can allow them in browser settings.', 'error');
+      else if (res === 'unsupported') toast('This browser does not support pop-up notifications.', 'error');
+    }
+    else if (e.target.closest('#dismissNotifBannerBtn')) { dismissPromptBanner(); $('#notifBanner')?.remove(); }
     else if (e.target.closest('#installBtn') && installEvent) { installEvent.prompt(); installEvent = null; $('#installBtn').hidden = true; }
     else if (!e.target.closest('#notifPanel')) $('#notifPanel')?.remove();
   });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; const b = $('#installBtn'); if (b) b.hidden = false; });
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
+        const l = e.data.link;
+        if (l.startsWith('#')) location.hash = l;
+        else if (l.startsWith('/')) go(l);
+      }
+    });
+  }
 }
 boot();
