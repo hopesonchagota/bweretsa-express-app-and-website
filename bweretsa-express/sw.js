@@ -1,6 +1,6 @@
 // Service worker: keeps the app files on the phone so the app opens offline.
 // Change CACHE to a new number (bx-v2, bx-v3...) every time you upload new app files.
-const CACHE = 'bx-v14';
+const CACHE = 'bx-v17';
 const ASSETS = ['./', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
   'icons/bweretsa-icon.jpg', 'icons/bweretsa-logo-full.jpg',
   'js/app.js', 'js/lib.js', 'js/data.js', 'js/pricing.js', 'js/config.js', 'js/chat.js', 'js/stickman.js', 'js/notify.js', 'js/catalog.js',
@@ -14,10 +14,22 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request; const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin) return; // database and fonts go straight to the network
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+  const isCode = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/i.test(url.pathname) || url.pathname === '/';
+  if (isCode) {
+    // Network-first for app code & HTML so phones always receive the latest version immediately
+    e.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }).catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))
+    );
+    return;
+  }
+  // Cache-first with background refresh for images/icons
   e.respondWith(caches.match(req).then((hit) => {
     const net = fetch(req).then((res) => { if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
-      .catch(() => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+      .catch(() => hit);
     return hit || net;
   }));
 });

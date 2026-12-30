@@ -3,12 +3,12 @@
 // Note: Charcoal/makala and firewood are intentionally excluded.
 
 export const DEFAULT_CATEGORIES = [
-  { id: 'cat-audio', name: 'Electronics & Audio', image_url: 'products/wireless-headsets.jpg', sort: 1, active: true, match: /electr|audio|phone|head|tech|gadget/i },
-  { id: 'cat-food', name: 'Food & Groceries', image_url: 'products/cooking-oil.jpg', sort: 2, active: true, match: /food|grocer|oil|flour|pantry/i },
-  { id: 'cat-agri', name: 'Agricultural Produce', image_url: 'products/tomatoes.jpg', sort: 3, active: true, match: /agri|farm|produce|veg|fresh/i },
-  { id: 'cat-house', name: 'House Products', image_url: 'products/kitchen-knives.jpg', sort: 4, active: true, match: /house|home|kitchen|utensil|gas/i },
-  { id: 'cat-student', name: 'Student Essentials', image_url: 'products/neon-lights.jpg', sort: 5, active: true, match: /student|room|decor|neon|study|dorm/i },
-  { id: 'cat-fashion', name: 'Jerseys & Fashion', image_url: 'products/football-jerseys.jpg', sort: 6, active: true, match: /jersey|fashion|cloth|sport|wear/i },
+  { id: 'cat-audio', name: 'Electronics & Audio', image_url: 'products/cat-audio.jpg', sort: 1, active: true, match: /electr|audio|phone|head|tech|gadget/i },
+  { id: 'cat-food', name: 'Food & Groceries', image_url: 'products/cat-food.jpg', sort: 2, active: true, match: /food|grocer|oil|flour|pantry/i },
+  { id: 'cat-agri', name: 'Agricultural Produce & Tools', image_url: 'products/cat-agri.jpg', sort: 3, active: true, match: /agri|farm|produce|veg|fresh/i },
+  { id: 'cat-house', name: 'House Products', image_url: 'products/cat-house.jpg', sort: 4, active: true, match: /house|home|kitchen|utensil|gas/i },
+  { id: 'cat-student', name: 'Student Essentials', image_url: 'products/cat-student.jpg', sort: 5, active: true, match: /student|room|decor|neon|study|dorm/i },
+  { id: 'cat-fashion', name: 'Jerseys & Fashion', image_url: 'products/cat-fashion.jpg', sort: 6, active: true, match: /jersey|fashion|cloth|sport|wear/i },
 ];
 
 export const DEFAULT_PRODUCTS = [
@@ -245,28 +245,15 @@ export const DEFAULT_PRODUCTS = [
   {
     id: 'local-neon-lights',
     category_id: 'cat-student',
-    name: 'LED Neon Lights',
-    description: 'Bright decorative LED neon strip lights and room signs to give your hostel room or desk a cool vibe.',
-    unit: 'set',
+    name: 'Neon LED Lights (5M 12V)',
+    description: 'Brand-new 5m 12V Neon LED flex strip light sealed in retail packaging with power adapter — available in different colours.',
+    unit: 'pack',
     market: 'town',
     availability: 'available',
-    image_url: 'products/neon-lights.jpg',
+    image_url: 'products/neon-led-5m.jpg',
     sort: 18,
-    featured: false,
+    featured: true,
     match: /neon|led\s*strip/i,
-  },
-  {
-    id: 'local-study-lamp',
-    category_id: 'cat-student',
-    name: 'Rechargeable Study Desk Lamp',
-    description: 'Bright, eye-friendly foldable LED desk lamp that keeps you studying smoothly during evening hours.',
-    unit: 'piece',
-    market: 'town',
-    availability: 'available',
-    image_url: 'products/study-lamp.jpg',
-    sort: 19,
-    featured: false,
-    match: /study\s*lamp|desk\s*lamp/i,
   },
 
   // --- Jerseys & Fashion ---
@@ -274,14 +261,27 @@ export const DEFAULT_PRODUCTS = [
     id: 'local-football-jerseys',
     category_id: 'cat-fashion',
     name: 'Football Club Jerseys',
-    description: 'Popular club jerseys in Liverpool, Chelsea, Arsenal, and Man United styles — tell us your team and size in the order note!',
+    description: 'Popular club jerseys including Man United, Liverpool, Chelsea, and Arsenal styles — tell us your team and size in the order note!',
     unit: 'piece',
     market: 'town',
     availability: 'available',
-    image_url: 'products/football-jerseys.jpg',
+    image_url: 'products/football-jerseys-real.jpg',
     sort: 20,
     featured: true,
     match: /jersey|football\s*shirt|liverpool|chelsea|arsenal|man\s*utd/i,
+  },
+  {
+    id: 'local-slides',
+    category_id: 'cat-fashion',
+    name: 'Slides (Sandals)',
+    description: 'Comfortable everyday slides in multiple colours and stripe styles — tell us your preferred colour and shoe size in the order note!',
+    unit: 'pair',
+    market: 'town',
+    availability: 'available',
+    image_url: 'products/slides.jpg',
+    sort: 21,
+    featured: true,
+    match: /\bslides?\b|slipper|sandal/i,
   },
 ].map((p) => ({ ...p, active: true, is_catalog: true }));
 
@@ -341,6 +341,12 @@ export function mergeCatalogue(dbCats = [], dbProds = []) {
         description: p.description || def.description,
         featured: def.featured,
       };
+    }
+    // Fallback photo for starter "Electrical equipment" or any DB item missing image_url
+    if (!p.image_url) {
+      const catDef = categories.find((c) => c.id === p.category_id);
+      const fallbackImg = /electr/i.test(p.name || '') ? 'products/cat-audio.jpg' : (catDef && catDef.image_url) || '';
+      return fallbackImg ? { ...p, image_url: fallbackImg } : p;
     }
     return p;
   });

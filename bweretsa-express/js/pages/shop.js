@@ -19,7 +19,7 @@ async function renderCatalogue(ctx, catId) {
   ctx.render(h`<h1>${cat ? cat.name : 'Shop'}</h1>
   <div class="chips"><a class="chip ${catId ? '' : 'active'}" href="#/shop">All products</a>${categories.map((c) => h`<a class="chip ${c.id === catId ? 'active' : ''}" href="#/shop/c/${c.id}">${c.name}</a>`)}</div>
   <form id="sf" class="row" style="margin:8px 0 14px"><input id="q" type="search" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn navy" type="submit">Search</button></form>
-  ${!catId && categories.length ? h`<div class="grid g4" style="margin-bottom:16px">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="" loading="lazy">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
+  ${!catId && categories.length ? h`<div class="grid g3" style="margin-bottom:18px">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="${c.name}" loading="lazy">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
   ${list.length ? h`<div class="grid g3">${list.map(productCard)}</div>` : h`<div class="card center"><p>No products in this category yet. You can still <a href="#/cart">request an item</a> by name.</p></div>`}
   <p class="center" style="margin-top:20px"><a class="btn" href="#/cart">View my order (${cart.count()})</a></p>`);
   $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });
@@ -40,7 +40,7 @@ export async function product(ctx) {
   <div class="card"><h1>${p.name}</h1>
     <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat ? h`<span class="pill">${cat.name}</span>` : ''}</p>
     <p>${p.description || ''}</p>
-    <p class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' &middot; Bought at: ' + marketName(p.market) : ''}</p>
+    <p class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' · Bought at: ' + marketName(p.market) : ''}</p>
     <p class="small muted"><b>Pricing:</b> Halfway transport, negotiable based on the amount of goods. Final price and fee are agreed directly before buying.</p>
     <label for="qty">Quantity${p.unit ? ' (' + p.unit + ')' : ''}</label>
     <div class="qty"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input id="qty" type="number" min="0.5" step="0.5" value="1"><button type="button" data-d="1" aria-label="More">+</button></div>
@@ -76,7 +76,7 @@ export async function cartPage(ctx) {
     const items = cart.get();
     ctx.render(h`<h1>My order</h1>
     ${items.length ? h`<div class="grid" style="gap:10px">${items.map((i) => h`<div class="card row between" data-k="${i.key}">
-      <div style="flex:1;min-width:180px"><b>${i.name}</b><br><span class="small muted">${i.unit}${i.market ? ' &middot; ' + marketName(i.market) : ''}</span>
+      <div style="flex:1;min-width:180px"><b>${i.name}</b><br><span class="small muted">${i.unit}${i.market ? ' · ' + marketName(i.market) : ''}</span>
         <input class="note" placeholder="Note for this item (optional)" value="${i.note}" aria-label="Note for ${i.name}" style="margin-top:6px"></div>
       <div class="qty"><button data-d="-1" aria-label="Less">&minus;</button><input class="q" type="number" min="0.5" step="0.5" value="${i.qty}" aria-label="Quantity of ${i.name}"><button data-d="1" aria-label="More">+</button></div>
       <button class="btn ghost sm" data-rm>Remove</button></div>`)}</div>

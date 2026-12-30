@@ -67,7 +67,7 @@ export async function home(ctx) {
   const products = merged.products
     .filter((p) => p.availability !== 'out')
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
-    .slice(0, 9);
+    .slice(0, 12);
   const reviews = rev.data || [], r = rating.data, partners = part.data || [];
   const v = introVideo();
   ctx.render(h`
@@ -109,7 +109,7 @@ async function dashboard(ctx) {
   const products = merged.products
     .filter((p) => p.availability !== 'out')
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
-    .slice(0, 9);
+    .slice(0, 12);
   const active = ords.data || [], l = loy.data;
   const first = (c.name || '').split(' ')[0];
   ctx.render(h`<h1>Hello, ${first}</h1>
@@ -118,7 +118,7 @@ async function dashboard(ctx) {
   <h2>Your active orders</h2>
   ${active.length ? h`<div class="grid g3">${active.map((o) => h`<a class="card" href="#/account/orders/${o.id}" style="text-decoration:none;color:inherit"><b>${o.order_code}</b> <span class="badge st-${o.status}">${STATUS_LABEL[o.status]}</span><p class="small muted">${statusText(o)}</p></a>`)}</div>`
     : h`<div class="card"><p>You have no active orders. <a href="#/shop">Browse products</a> to start one.</p></div>`}
-  ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` &middot; ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
+  ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
   <div class="row between" style="margin-top:18px"><h2>Featured products</h2><a href="#/shop">See all</a></div>
   <div class="grid g3">${products.map(productCard)}</div>
   <div class="card" style="margin-top:18px"><h3>Need help?</h3><p>Ask a question or report an order issue.</p><a class="btn ghost" href="#/account/messages">Chat with us</a> <a class="btn ghost" href="#/help">Help and questions</a></div>`);

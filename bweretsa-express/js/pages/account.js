@@ -124,8 +124,8 @@ export async function profile(ctx) {
   const l = loy.data;
   ctx.render(h`<h1>My profile</h1>
   <div class="grid g2"><div class="card"><h3>${c.name}</h3><p class="small muted">Customer ID ${c.customer_code}</p>
-    <p>Email: ${c.email}<br>Phone: ${c.phone || 'not set'}<br>Delivery area: ${c.default_delivery_place || 'not set'}<br>Account: ${c.account_status === 'active' ? 'Active' : 'Disabled'}${state.isStaff ? ` &middot; Role: ${ROLE_LABEL[state.role]}` : ''}</p>
-    ${l ? h`<p>Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` &middot; ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
+    <p>Email: ${c.email}<br>Phone: ${c.phone || 'not set'}<br>Delivery area: ${c.default_delivery_place || 'not set'}<br>Account: ${c.account_status === 'active' ? 'Active' : 'Disabled'}${state.isStaff ? ` · Role: ${ROLE_LABEL[state.role]}` : ''}</p>
+    ${l ? h`<p>Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
     <a class="btn" href="#/account/profile/edit">Edit profile</a></div>
   <div class="card"><h3>Menu</h3><div class="grid" style="gap:6px"><a href="#/account/orders">My orders</a><a href="#/account/notifications">Notifications</a><a href="#/account/messages">Chat with us</a>
     <a href="#/help">Help and questions</a><a href="#/terms">Terms of use</a><a href="#/privacy">Privacy notice</a>${state.isStaff ? h`<a href="#/admin">Staff area</a>` : ''}
