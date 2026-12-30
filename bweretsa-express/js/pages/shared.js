@@ -78,7 +78,7 @@ export function productCard(p) {
 export function bindProductActions(root, list) {
   on(root, 'click', '[data-add]', (e, b) => {
     const p = list.find((x) => x.id === b.dataset.add); if (!p) return;
-    cart.add({ product_id: p.id, name: p.name, unit: p.unit || 'piece', qty: 1, market: p.market || '', image: p.image_url || '' });
+    cart.add({ product_id: p.is_catalog ? null : p.id, name: p.name, unit: p.unit || 'piece', qty: 1, market: p.market || '', image: p.image_url || '' });
     toast(`${p.name} added to your order.`, 'success');
   });
 }

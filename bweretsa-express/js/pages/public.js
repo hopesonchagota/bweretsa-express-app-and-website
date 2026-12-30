@@ -5,6 +5,7 @@ import { waNumber } from '../pricing.js';
 import { stars, productCard, bindProductActions, statusText } from './shared.js';
 import { SITE_NAME, TAGLINE, SLOGAN } from '../config.js';
 import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js';
+import { mergeCatalogue } from '../catalog.js';
 
 // ---------- introduction video (loads only after a tap, never plays by itself) ----------
 export function videoBlock(v, { heading = true } = {}) {
@@ -62,7 +63,12 @@ export async function home(ctx) {
     sb.from('public_rating').select('*').maybeSingle(),
     sb.from('partners').select('business_name').eq('show_publicly', true),
   ]);
-  const products = prod.data || [], reviews = rev.data || [], r = rating.data, partners = part.data || [];
+  const merged = mergeCatalogue([], prod.error ? [] : (prod.data || []));
+  const products = merged.products
+    .filter((p) => p.availability !== 'out')
+    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
+    .slice(0, 9);
+  const reviews = rev.data || [], r = rating.data, partners = part.data || [];
   const v = introVideo();
   ctx.render(h`
   <section class="hero" style="margin:-18px -16px 0;padding-left:16px;padding-right:16px"><div class="hero-grid">
@@ -98,7 +104,13 @@ async function dashboard(ctx) {
     sb.from('orders').select('*').eq('customer_id', c.id).not('status', 'in', '(delivered,paid,cancelled)').order('created_at', { ascending: false }).limit(3),
     sb.rpc('my_loyalty'),
   ]);
-  const categories = cats.data || [], products = prod.data || [], active = ords.data || [], l = loy.data;
+  const merged = mergeCatalogue(cats.error ? [] : (cats.data || []), prod.error ? [] : (prod.data || []));
+  const categories = merged.categories;
+  const products = merged.products
+    .filter((p) => p.availability !== 'out')
+    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
+    .slice(0, 9);
+  const active = ords.data || [], l = loy.data;
   const first = (c.name || '').split(' ')[0];
   ctx.render(h`<h1>Hello, ${first}</h1>
   <form id="sf" class="row" style="margin-bottom:12px"><input id="q" type="search" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn" type="submit">Search</button></form>

@@ -2,14 +2,14 @@
 import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js';
 import { setting, flag, marketName } from '../data.js';
 import { productCard, bindProductActions, itemsTable, statusText } from './shared.js';
+import { mergeCatalogue } from '../catalog.js';
 
 async function loadCatalogue() {
   const [c, p] = await Promise.all([
     sb.from('categories').select('*').eq('active', true).order('sort'),
     sb.from('products').select('*').eq('active', true).order('sort').order('name'),
   ]);
-  if (c.error) throw c.error; if (p.error) throw p.error;
-  return { categories: c.data || [], products: p.data || [] };
+  return mergeCatalogue(c.error ? [] : (c.data || []), p.error ? [] : (p.data || []));
 }
 
 async function renderCatalogue(ctx, catId) {
@@ -29,31 +29,29 @@ export const shop = (ctx) => renderCatalogue(ctx, null);
 export const category = (ctx) => renderCatalogue(ctx, ctx.params.id);
 
 export async function product(ctx) {
-  const { data: p, error } = await sb.from('products').select('*').eq('id', ctx.params.id).maybeSingle();
-  if (error) throw error;
+  const { categories, products } = await loadCatalogue();
+  const p = products.find((x) => x.id === ctx.params.id);
   if (!p || !p.active) { ctx.render(h`<div class="card center"><h2>Product not found</h2><a class="btn" href="#/shop">Back to the catalogue</a></div>`); return; }
-  const [cat, rel] = await Promise.all([
-    p.category_id ? sb.from('categories').select('name').eq('id', p.category_id).maybeSingle() : { data: null },
-    p.category_id ? sb.from('products').select('*').eq('active', true).eq('category_id', p.category_id).neq('id', p.id).limit(3) : { data: [] },
-  ]);
+  const cat = p.category_id ? categories.find((c) => c.id === p.category_id) : null;
+  const rel = p.category_id ? products.filter((x) => x.category_id === p.category_id && x.id !== p.id).slice(0, 3) : [];
   const out = p.availability === 'out';
   ctx.render(h`<p><a href="#/shop">&larr; Back to the catalogue</a></p>
   <div class="grid g2"><div>${p.image_url ? h`<img class="thumb" src="${p.image_url}" alt="${p.name}" style="aspect-ratio:1/1">` : h`<div class="noimg" style="height:260px;border-radius:12px" aria-hidden="true">&#128722;</div>`}</div>
   <div class="card"><h1>${p.name}</h1>
-    <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat.data ? h`<span class="pill">${cat.data.name}</span>` : ''}</p>
+    <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat ? h`<span class="pill">${cat.name}</span>` : ''}</p>
     <p>${p.description || ''}</p>
     <p class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' &middot; Bought at: ' + marketName(p.market) : ''}</p>
     <p class="small muted"><b>Pricing:</b> Halfway transport, negotiable based on the amount of goods. Final price and fee are agreed directly before buying.</p>
     <label for="qty">Quantity${p.unit ? ' (' + p.unit + ')' : ''}</label>
     <div class="qty"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input id="qty" type="number" min="0.5" step="0.5" value="1"><button type="button" data-d="1" aria-label="More">+</button></div>
     <p style="margin-top:14px"><button class="btn block" id="add" ${out ? 'disabled' : ''}>${out ? 'Out of stock' : 'Add to order'}</button></p></div></div>
-  ${(rel.data || []).length ? h`<h2 style="margin-top:24px">More like this</h2><div class="grid g3">${rel.data.map(productCard)}</div>` : ''}`);
+  ${rel.length ? h`<h2 style="margin-top:24px">More like this</h2><div class="grid g3">${rel.map(productCard)}</div>` : ''}`);
   on(ctx.view, 'click', '.qty [data-d]', (e, b) => { const i = $('#qty'); i.value = Math.max(0.5, (Number(i.value) || 1) + Number(b.dataset.d)); });
   $('#add')?.addEventListener('click', () => {
-    cart.add({ product_id: p.id, name: p.name, unit: p.unit || 'piece', qty: Number($('#qty').value) || 1, market: p.market || '', image: p.image_url || '' });
+    cart.add({ product_id: p.is_catalog ? null : p.id, name: p.name, unit: p.unit || 'piece', qty: Number($('#qty').value) || 1, market: p.market || '', image: p.image_url || '' });
     toast(`${p.name} added to your order.`, 'success');
   });
-  bindProductActions(ctx.view, rel.data || []);
+  bindProductActions(ctx.view, rel);
 }
 
 export async function search(ctx) {
@@ -133,7 +131,8 @@ async function notifyOwnerEmail(orderId) {
 export async function submitOrder(p) {
   const { data: order, error } = await sb.from('orders').insert(p.order).select().single();
   if (error) throw error;
-  const rows = p.items.map((i) => ({ order_id: order.id, item_name: i.name, product_id: i.product_id, quantity: i.qty, unit: i.unit, market: i.market || null, note: i.note || null }));
+  const isUuid = (v) => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  const rows = p.items.map((i) => ({ order_id: order.id, item_name: i.name, product_id: isUuid(i.product_id) ? i.product_id : null, quantity: i.qty, unit: i.unit, market: i.market || null, note: i.note || null }));
   const r = await sb.from('order_items').insert(rows);
   if (r.error) throw r.error;
   await notifyOwnerEmail(order.id);
