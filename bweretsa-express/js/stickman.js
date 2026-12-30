@@ -820,119 +820,10 @@ function drawSubtitleBar(ctx, w, h, text, label, badge) {
 }
 
 // =========================================================================
-// TWO ARTICULATED MASCOT ANIMATIONS (with realistic walk & lip-sync)
+// ARTICULATED MASCOT ANIMATION (How to Use the App)
 // =========================================================================
 
 export const VIDEOS = {
-  // Remastered animated version of the user's advertising story
-  // (shown as an optional toggle tab alongside their uploaded MP4!)
-  intro: {
-    id: 'intro',
-    title: 'Advertising Video — Animated Remaster (Moving Limbs & Lips)',
-    subtitle: 'Silent for Chichewa voiceover — smooth walking gait & animated lip movement',
-    duration: 42,
-    scenes: [
-      {
-        start: 0, end: 8, label: '1. Greeting',
-        caption: 'Moni! Mumafuna kukagula zinthu koma mulibe nthawi?',
-        voice: 'Hello there! Do you want to go shopping, but you do not have the time?',
-      },
-      {
-        start: 8, end: 16, label: '2. Too busy',
-        caption: 'Ndili ndi zinthu zambiri... ndipo transport zadula!',
-        voice: 'Maybe you are busy with work, and transport costs make shopping expensive.',
-      },
-      {
-        start: 16, end: 25, label: '3. Market trip',
-        caption: 'Osadanda! Timayenda ku Mitundu Market ndi Lilongwe Town.',
-        voice: 'Do not worry! At Bweretsa Express, we go to Mitundu Market and Lilongwe Town for you.',
-      },
-      {
-        start: 25, end: 34, label: '4. Delivery',
-        caption: 'Order yanu ili munjira — mumlipira pokalandira stuff!',
-        voice: 'Your order is on the way! You check your goods first, then pay directly on delivery.',
-      },
-      {
-        start: 34, end: 42, label: '5. Halfway fee',
-        caption: 'Basic pricing: halfway transport, negotiable on goods! (0988609202)',
-        voice: 'Our basic pricing is halfway transport, negotiable based on the amount of goods. Bweretsa Express!',
-      },
-    ],
-    draw(ctx, w, h, t) {
-      const floorY = h * 0.82;
-      if (t < 8) {
-        const lt = t / 8;
-        drawBackground(ctx, w, h, 'studio', 0);
-        const walkIn = clamp(lt / 0.32);
-        const rx = lerp(60, 290, easeOut(walkIn));
-        drawMascot(ctx, {
-          x: rx, y: floorY, scale: 1.24, facing: 1, time: t,
-          walkSpeed: walkIn < 0.98 ? 0.95 : 0,
-          walkPhase: t * 6.8,
-          mood: 'happy', role: 'runner',
-          speaking: walkIn >= 0.8, speechSeed: 0.4,
-          waveRight: walkIn >= 0.85 ? 1 : 0,
-        });
-        if (walkIn >= 0.75) {
-          drawBubble(ctx, 560, 155, 290, 68, 'Moni! Bweretsa Express\n"Zanobi!"', C.white, C.navy);
-        }
-      } else if (t < 16) {
-        const lt = (t - 8) / 8;
-        drawBackground(ctx, w, h, 'studio', 0);
-        const walkIn = clamp(lt / 0.3);
-        // Worried customer walks in realistically & talks!
-        drawMascot(ctx, {
-          x: lerp(w - 60, 560, easeOut(walkIn)), y: floorY, scale: 1.2, facing: -1, time: t,
-          walkSpeed: walkIn < 0.98 ? 0.85 : 0,
-          walkPhase: t * 6.2,
-          mood: 'worried', role: 'customer',
-          speaking: walkIn >= 0.8, speechSeed: 1.5,
-          lean: walkIn >= 0.95 ? -0.06 : 0,
-        });
-        drawYellowBus(ctx, 210, floorY - 4, t * 2.5, 0.95);
-        drawBubble(ctx, 540, 128, 300, 62, 'Eeh ndili ndi stuff zambiri!\nTransport zadulaso...', C.yellow, C.navy);
-      } else if (t < 25) {
-        const lt = (t - 16) / 9;
-        drawBackground(ctx, w, h, 'road', t * 140);
-        drawYellowBus(ctx, lerp(-140, w * 0.56, easeOut(clamp(lt / 0.45))), floorY + 12, t * 8.5, 1.25);
-        // Runner walking briskly beside market sign
-        drawMascot(ctx, {
-          x: lerp(120, 260, easeOut(clamp(lt / 0.5))), y: floorY + 4, scale: 1.12, facing: 1, time: t,
-          walkSpeed: lt < 0.65 ? 1.0 : 0, walkPhase: t * 7.6,
-          mood: 'happy', role: 'runner', speaking: true, speechSeed: 2.3,
-          carryRight: 'basket',
-        });
-        drawBubble(ctx, w - 180, 118, 250, 56, 'Mitundu & Town:\nOrder yanu ili munjira!', C.white, C.navy);
-      } else if (t < 34) {
-        const lt = (t - 25) / 9;
-        drawBackground(ctx, w, h, 'studio', 0);
-        const approach = clamp(lt / 0.35);
-        drawMascot(ctx, {
-          x: lerp(100, 320, easeOut(approach)), y: floorY, scale: 1.2, facing: 1, time: t,
-          walkSpeed: approach < 0.98 ? 0.95 : 0, walkPhase: t * 7.0,
-          mood: 'happy', role: 'runner', speaking: approach >= 0.75, speechSeed: 0.7,
-          carryRight: 'basket', thumbsUp: approach >= 0.95,
-        });
-        drawMascot(ctx, {
-          x: 560, y: floorY, scale: 1.2, facing: -1, time: t,
-          mood: lt > 0.55 ? 'excited' : 'happy', role: 'customer',
-          speaking: lt > 0.55, speechSeed: 3.1,
-          carryLeft: lt > 0.55 ? 'basket' : null,
-          waveRight: lt > 0.65 ? 1 : 0,
-        });
-        drawBubble(ctx, w / 2, 118, 350, 60, '1. Goods delivered first\n2. Check items  3. Then pay!', C.green, C.white);
-      } else {
-        drawBackground(ctx, w, h, 'navy', 0);
-        drawMascot(ctx, {
-          x: 220, y: floorY, scale: 1.24, facing: 1, time: t,
-          mood: 'excited', role: 'runner', speaking: true, speechSeed: 1.1,
-          waveRight: 1, carryLeft: 'bag',
-        });
-        drawBubble(ctx, 565, 165, 380, 128, 'BWERETSA EXPRESS\nHalfway transport — negotiable!\nSmall = less · Lots = higher\nWhatsApp: 0988609202', C.white, C.navy);
-      }
-    },
-  },
-
   // How to Use the App — matches the white-suit mascot, realistic walk & lips!
   tutorial: {
     id: 'tutorial',
@@ -1148,29 +1039,16 @@ const fmtSec = (s) => {
 };
 
 /**
- * Primary Advertising Video block:
- * - Plays the user's uploaded MP4 (videos/bweretsa-ad.mp4) by default
- * - Offers a toggle tab to preview the live articulated remaster with moving limbs & lips
+ * Primary Advertising Video block — plays ONLY the user's original uploaded MP4.
  */
 export function adVideoBlock() {
-  return `<div class="card" data-ad-switcher>
-    <div class="row between" style="margin-bottom:8px">
-      <h2 style="margin:0">Bweretsa Express — Advertising Video</h2>
-      <div class="chips" style="padding:0">
-        <button type="button" class="chip active" data-ad-tab="uploaded">Your Uploaded Video</button>
-        <button type="button" class="chip" data-ad-tab="remaster">Animated Remaster (Moving Limbs & Lips)</button>
-      </div>
+  return `<div class="card">
+    <h2 style="margin:0 0 6px">Bweretsa Express — Advertising Video</h2>
+    <p class="small muted" style="margin:0 0 10px">Official advertising video (ready for your Chichewa voiceover).</p>
+    <div class="video-box" style="background:#0B2545">
+      <video controls playsinline preload="metadata" poster="icons/bweretsa-logo-full.jpg" src="videos/bweretsa-ad.mp4" style="width:100%;height:100%;object-fit:contain"></video>
     </div>
-    <div data-ad-panel="uploaded">
-      <p class="small muted" style="margin:0 0 10px">Official advertising video (ready for your Chichewa voiceover).</p>
-      <div class="video-box" style="background:#0B2545">
-        <video controls playsinline preload="metadata" poster="icons/bweretsa-logo-full.jpg" src="videos/bweretsa-ad.mp4" style="width:100%;height:100%;object-fit:contain"></video>
-      </div>
-      <p class="small muted" style="margin:8px 0 0">Contact: <b>0897470024</b> &middot; WhatsApp: <b>0988609202</b> &middot; Service area: <b>Bunda campus</b></p>
-    </div>
-    <div data-ad-panel="remaster" hidden>
-      ${stickmanBlock('intro', { heading: false })}
-    </div>
+    <p class="small muted" style="margin:8px 0 0">Contact: <b>0897470024</b> &middot; WhatsApp: <b>0988609202</b> &middot; Service area: <b>Bunda campus</b></p>
   </div>`;
 }
 
@@ -1203,26 +1081,6 @@ export function stickmanBlock(videoId, { heading = true } = {}) {
 
 export function bindStickmanPlayers(root) {
   const cleanups = [];
-
-  // Bind uploaded-vs-remaster tab switcher
-  root.querySelectorAll('[data-ad-switcher]').forEach((wrap) => {
-    const tabs = [...wrap.querySelectorAll('[data-ad-tab]')];
-    const panels = [...wrap.querySelectorAll('[data-ad-panel]')];
-    tabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const target = tab.dataset.adTab;
-        tabs.forEach((x) => x.classList.toggle('active', x === tab));
-        panels.forEach((p) => {
-          const show = p.dataset.adPanel === target;
-          p.hidden = !show;
-          if (!show) {
-            const vid = p.querySelector('video');
-            if (vid) vid.pause();
-          }
-        });
-      });
-    });
-  });
 
   root.querySelectorAll('.stickman-card').forEach((card) => {
     const id = card.dataset.stickmanId;

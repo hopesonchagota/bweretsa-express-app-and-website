@@ -19,10 +19,10 @@ async function customerMap(ids) {
 export async function adminLogin(ctx) {
   const next = ctx.query.next && ctx.query.next.startsWith('/admin') ? ctx.query.next : '/admin';
   if (state.session && state.isStaff) { go(next); return; }
-  ctx.render(h`<div class="narrow"><h1>Staff sign in</h1><p class="muted">For the business owner and staff only. Customers sign in on the main sign-in page.</p><form class="card" id="f">
-    <label for="em">Staff email</label><input id="em" type="email" autocomplete="email" required>
+  ctx.render(h`<div class="narrow"><h1>Admin &amp; Staff sign in</h1><p class="muted">For the business owner (admin) and staff only. Customers sign in on the regular <a href="#/login">customer sign-in page</a>.</p><form class="card" id="f">
+    <label for="em">Admin / staff email</label><input id="em" type="email" autocomplete="email" required>
     <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
-    <p class="err" id="msg" role="alert"></p><button class="btn navy block" type="submit">Sign in</button>
+    <p class="err" id="msg" role="alert"></p><button class="btn navy block" type="submit">Sign in to Admin panel</button>
     <p class="small"><a href="#/forgot">Forgot your password?</a></p></form><p class="center small"><a href="#/">Back to the website</a></p></div>`);
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -31,7 +31,9 @@ export async function adminLogin(ctx) {
       if (error) { $('#msg').textContent = friendly(error); return; }
       const { data: c } = await sb.from('customers').select('role,account_status').eq('user_id', data.user.id).maybeSingle();
       if (!c || c.account_status !== 'active' || c.role === 'customer') {
-        await sb.auth.signOut(); $('#msg').textContent = 'This account does not have staff access.'; return;
+        await sb.auth.signOut();
+        $('#msg').textContent = 'This account is currently set as a customer. In Supabase → SQL Editor, set role = \'owner\' for this email in public.customers to unlock the Admin panel.';
+        return;
       }
       go(next);
     });
@@ -43,16 +45,24 @@ export async function dashboard(ctx) {
   const today = isoDate();
   const monday = new Date(); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
   const from = isoDate(monday);
-  const [pend, prog, week, recent] = await Promise.all([
+  const [pend, prog, week, recent, mailStat] = await Promise.all([
     sb.from('orders').select('id,whatsapp_received', { count: 'exact' }).eq('status', 'new'),
     sb.from('orders').select('id', { count: 'exact', head: true }).in('status', ['confirmed', 'bought', 'on_the_way']),
     sb.from('orders').select('status,total_service_fee').gte('delivery_date', from).lte('delivery_date', today === from ? today : isoDate(new Date(monday.getTime() + 6 * 864e5))),
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(8),
+    fetch('/api/email-status').then((r) => r.json()).catch(() => null),
   ]);
   const pending = pend.data || [], wk = week.data || [], rec = recent.data || [];
+  const emailReady = mailStat ? mailStat.configured !== false : true;
+  const lastMail = mailStat?.last || null;
   const cm = await customerMap(rec.map((o) => o.customer_id));
   const revenue = wk.filter((o) => ['delivered', 'paid'].includes(o.status)).reduce((s, o) => s + Number(o.total_service_fee), 0);
   ctx.render(h`<h1>Dashboard</h1><p class="muted">Signed in as <b>${state.customer.name}</b> (${ROLE_LABEL[state.role]})</p>
+  ${!emailReady
+    ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--orange)"><b>Email alerts are not connected yet.</b> New orders appear right here in <b>Latest orders</b> and under your bell icon, but automatic emails will not arrive until <code>RESEND_API_KEY</code> is added to your server environment variables.</div>`
+    : lastMail && !lastMail.ok
+      ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--red)"><b>Last email alert failed (${lastMail.status}):</b> ${lastMail.message} <button class="btn sm ghost" type="button" id="testEmailBtn" style="margin-left:8px">Send test email</button></div>`
+      : h`<div class="card row between" style="margin-bottom:14px;padding:10px 14px"><span class="small">Order email alerts: <b>${lastMail?.ok ? 'Working (last email sent)' : 'Connected'}</b></span><button class="btn sm ghost" type="button" id="testEmailBtn">Send test email</button></div>`}
   <div class="grid g4"><div class="kpi"><b>${pending.length}</b><span>Pending orders</span></div><div class="kpi"><b>${pending.filter((o) => !o.whatsapp_received).length}</b><span>New orders to confirm</span></div>
     <div class="kpi"><b>${prog.count || 0}</b><span>In progress</span></div>
     ${can('settings') ? h`<div class="kpi"><b>${mwk(revenue)}</b><span>Service fees delivered this week</span></div>` : ''}</div>
@@ -64,6 +74,19 @@ export async function dashboard(ctx) {
     ${can('orders') ? h`<a class="card" href="#/admin/trip"><b>Trip planner</b><br><span class="small muted">Plan the next Saturday: shopping list and costs.</span></a>` : ''}
     ${can('products') ? h`<a class="card" href="#/admin/products"><b>Products</b><br><span class="small muted">Add, edit or archive products.</span></a>` : ''}
     ${can('messages') ? h`<a class="card" href="#/admin/messages"><b>Messages</b><br><span class="small muted">Reply to customer questions.</span></a>` : ''}</div>`);
+  $('#testEmailBtn', ctx.view)?.addEventListener('click', (e) => guard(e.target, async () => {
+    const res = await fetch('/api/test-email', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + (state.session?.access_token || '') },
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.sent) {
+      toast('Email failed: ' + (out.error || 'Unknown error'), 'error');
+    } else {
+      toast('Test email sent to ' + (out.to || 'your email') + '! Check Inbox and Spam.', 'success');
+    }
+    dashboard(ctx);
+  }));
   on(ctx.view, 'click', 'tr[data-o]', (e, tr) => go('/admin/orders/' + tr.dataset.o));
 }
 

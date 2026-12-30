@@ -31,6 +31,90 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
+// Keep only the last outbound email status in memory (no secrets or customer PII).
+let lastEmail = null;
+const recordEmail = (ok, status, message) => {
+  lastEmail = { at: new Date().toISOString(), ok, status, message: String(message || '').slice(0, 240) };
+};
+
+async function sendViaResend({ to, subject, html }) {
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!resendKey) {
+    recordEmail(false, 0, 'RESEND_API_KEY is not set');
+    return { ok: false, configured: false, status: 0, message: 'RESEND_API_KEY is not set' };
+  }
+  const mailRes = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${resendKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, html }),
+  });
+  const bodyText = await mailRes.text();
+  if (!mailRes.ok) {
+    let msg = bodyText;
+    try {
+      const parsed = JSON.parse(bodyText);
+      msg = parsed.message || parsed.error?.message || parsed.name || bodyText;
+    } catch { /* keep text */ }
+    recordEmail(false, mailRes.status, msg);
+    console.error('[notify-order] Resend error:', mailRes.status, msg);
+    return { ok: false, configured: true, status: mailRes.status, message: msg };
+  }
+  recordEmail(true, mailRes.status, 'Accepted by Resend');
+  console.log('[notify-order] Email accepted by Resend for', to);
+  return { ok: true, configured: true, status: mailRes.status, message: 'Accepted by Resend' };
+}
+
+// Report whether outbound order email alerts are configured (exposes no secrets or PII).
+app.get('/api/email-status', (req, res) => {
+  res.json({
+    configured: Boolean((process.env.RESEND_API_KEY || '').trim()),
+    last: lastEmail,
+  });
+});
+
+// Staff-only endpoint to send a quick test email and diagnose delivery issues.
+app.post('/api/test-email', async (req, res) => {
+  const auth = req.headers.authorization || '';
+  if (!auth.startsWith('Bearer ')) {
+    return res.status(401).json({ sent: false, error: 'Sign in required' });
+  }
+  try {
+    const sbHeaders = { apikey: SUPABASE_ANON_KEY, Authorization: auth };
+    const uRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: sbHeaders });
+    if (!uRes.ok) return res.status(401).json({ sent: false, error: 'Invalid session' });
+    const user = await uRes.json();
+    const cRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/customers?user_id=eq.${encodeURIComponent(user.id)}&select=role,account_status`,
+      { headers: sbHeaders }
+    );
+    const rows = cRes.ok ? await cRes.json() : [];
+    const me = rows[0];
+    if (!me || me.account_status !== 'active' || me.role === 'customer') {
+      return res.status(403).json({ sent: false, error: 'Staff access required' });
+    }
+    const result = await sendViaResend({
+      to: OWNER_EMAIL,
+      subject: 'Bweretsa Express test order alert',
+      html: `<p>Your Bweretsa Express order email alerts are working!</p><p>New orders placed inside the app will send an email with a link to confirm and chat with the customer.</p>`,
+    });
+    if (!result.ok) {
+      return res.status(result.configured ? 502 : 400).json({
+        sent: false,
+        configured: result.configured,
+        status: result.status,
+        error: result.message,
+      });
+    }
+    return res.json({ sent: true, configured: true, to: OWNER_EMAIL });
+  } catch (err) {
+    console.error('[test-email] Failed:', err);
+    return res.status(500).json({ sent: false, error: 'Server error' });
+  }
+});
+
 // Notify the business owner by email whenever a customer places a new order in the app.
 app.post('/api/notify-order', async (req, res) => {
   const ip = req.ip || req.socket?.remoteAddress || 'unknown';
@@ -54,6 +138,7 @@ app.post('/api/notify-order', async (req, res) => {
       fetch(`${SUPABASE_URL}/rest/v1/order_items?order_id=eq.${orderId}&select=item_name,quantity,unit,market,note&order=created_at`, { headers: sbHeaders }),
     ]);
     if (!orderRes.ok) {
+      recordEmail(false, orderRes.status, 'Could not verify order in Supabase');
       return res.status(403).json({ sent: false, error: 'Order could not be verified' });
     }
     const orders = await orderRes.json();
@@ -71,14 +156,8 @@ app.post('/api/notify-order', async (req, res) => {
       customer = custs[0] || {};
     }
 
-    const resendKey = process.env.RESEND_API_KEY;
     const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
     const orderLink = `${baseUrl}/#/admin/orders/${order.id}`;
-
-    if (!resendKey) {
-      console.log(`[notify-order] New order ${order.order_code} (${order.id}) ready for ${OWNER_EMAIL} — RESEND_API_KEY not set.`);
-      return res.json({ sent: false, configured: false, orderCode: order.order_code });
-    }
 
     const itemsHtml = items
       .map(
@@ -110,29 +189,23 @@ app.post('/api/notify-order', async (req, res) => {
         <p style="font-size:12px;color:#5b6577">Tap the button above to open this order, confirm it, and chat with the customer to agree on the halfway-transport service fee.</p>
       </div>`;
 
-    const mailRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: EMAIL_FROM,
-        to: [OWNER_EMAIL],
-        subject: `New Bweretsa Express order ${order.order_code} from ${customer.name || 'a customer'}`,
-        html,
-      }),
+    const result = await sendViaResend({
+      to: OWNER_EMAIL,
+      subject: `New Bweretsa Express order ${order.order_code} from ${customer.name || 'a customer'}`,
+      html,
     });
 
-    if (!mailRes.ok) {
-      const errText = await mailRes.text();
-      console.error('[notify-order] Email provider error:', mailRes.status, errText);
-      return res.status(502).json({ sent: false, configured: true, error: 'Email provider error' });
+    if (!result.ok) {
+      if (!result.configured) {
+        return res.json({ sent: false, configured: false, orderCode: order.order_code, error: result.message });
+      }
+      return res.status(502).json({ sent: false, configured: true, orderCode: order.order_code, status: result.status, error: result.message });
     }
 
     return res.json({ sent: true, configured: true, orderCode: order.order_code });
   } catch (err) {
     console.error('[notify-order] Failed:', err);
+    recordEmail(false, 500, err?.message || 'Server error');
     return res.status(500).json({ sent: false, error: 'Server error' });
   }
 });

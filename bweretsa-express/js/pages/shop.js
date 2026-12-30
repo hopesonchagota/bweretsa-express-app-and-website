@@ -110,16 +110,24 @@ export async function cartPage(ctx) {
 async function notifyOwnerEmail(orderId) {
   try {
     const token = state.session?.access_token;
-    if (!token) return;
-    await fetch('/api/notify-order', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + token,
-      },
-      body: JSON.stringify({ orderId }),
-    });
-  } catch { /* order is already saved safely in Supabase */ }
+    if (!token) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+      const res = await fetch('/api/notify-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+        },
+        body: JSON.stringify({ orderId }),
+        signal: ctrl.signal,
+      });
+      return await res.json().catch(() => null);
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch { return null; /* order is already saved safely in Supabase */ }
 }
 
 export async function submitOrder(p) {
@@ -128,7 +136,7 @@ export async function submitOrder(p) {
   const rows = p.items.map((i) => ({ order_id: order.id, item_name: i.name, product_id: i.product_id, quantity: i.qty, unit: i.unit, market: i.market || null, note: i.note || null }));
   const r = await sb.from('order_items').insert(rows);
   if (r.error) throw r.error;
-  notifyOwnerEmail(order.id);
+  await notifyOwnerEmail(order.id);
   return order;
 }
 queue.register('order', submitOrder);

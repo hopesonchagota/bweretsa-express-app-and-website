@@ -75,7 +75,7 @@ function renderShell() {
           <button class="link" id="bellBtn" aria-label="Notifications">&#128276;<span class="badge-count" id="bellCount" ${state.unread ? '' : 'hidden'}>${state.unread}</span></button>
           <a href="#/account/orders" data-p="/account/orders">My orders</a>
           <a href="#/account" data-p="/account">Profile</a>
-          ${state.isStaff ? h`<a href="#/admin" data-p="/admin">Staff area</a>` : ''}
+          ${state.isStaff ? h`<a href="#/admin" data-p="/admin">Admin panel</a>` : ''}
           <button class="link" id="logoutBtn">Sign out</button>` : h`<a class="btn sm" href="#/login" data-p="/login">Sign in</a>`}
         <button class="link" id="installBtn" hidden>Install app</button>
       </nav>
@@ -85,7 +85,7 @@ function renderShell() {
     <footer class="foot"><div class="wrap">
       <b>${SITE_NAME}</b> &middot; ${TAGLINE}<br>
       Mitundu Market &middot; Lilongwe Town &middot; Bunda, Lilongwe, Malawi<br>
-      ${phone ? h`Business phone: <a href="tel:${phone}">${phone}</a> &middot; ` : ''}${email ? h`<a href="mailto:${email}">${email}</a> &middot; ` : ''}<a href="#/help">Help</a> &middot; <a href="#/terms">Terms</a> &middot; <a href="#/privacy">Privacy</a> &middot; <a href="#/admin/login">Staff sign in</a>
+      ${phone ? h`Business phone: <a href="tel:${phone}">${phone}</a> &middot; ` : ''}${email ? h`<a href="mailto:${email}">${email}</a> &middot; ` : ''}<a href="#/help">Help</a> &middot; <a href="#/terms">Terms</a> &middot; <a href="#/privacy">Privacy</a> &middot; <a href="#/admin/login">Admin sign in</a>
       <div class="small" style="margin-top:6px">No online payment. You pay the business directly, outside the app.</div>
     </div></footer>
     <nav class="tabs" aria-label="App tabs">
@@ -199,7 +199,8 @@ async function boot() {
   await loadCustomer(); await loadNotifs();
   renderShell(); listenNotifs();
   await route();
-  if (/type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && state.session && !verifyToasted) {
+  const isRecovery = /type=recovery|#\/reset/.test(cameFrom);
+  if (!isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && state.session && !verifyToasted) {
     verifyToasted = true;
     toast('Your email is verified. Welcome!', 'success');
   }
@@ -210,7 +211,7 @@ async function boot() {
     state.session = session; welcomeChecked = false;
     await loadCustomer(); await loadNotifs(); listenNotifs(); renderShell();
     if (event === 'PASSWORD_RECOVERY') { go('/reset'); return; }
-    if (event === 'SIGNED_IN' && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
+    if (event === 'SIGNED_IN' && !isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
       verifyToasted = true;
       toast('Your email is verified. Welcome!', 'success');
     }

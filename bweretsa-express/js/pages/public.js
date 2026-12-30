@@ -364,28 +364,123 @@ export async function register(ctx) {
   });
 }
 export async function forgot(ctx) {
-  ctx.render(h`<div class="narrow"><h1>Forgot your password?</h1><form class="card" id="f"><p>Type your email and we will send you a link to choose a new password.</p>
-    <label for="em">Email</label><input id="em" type="email" required><p class="err" id="msg"></p><button class="btn" type="submit">Send the link</button></form></div>`);
+  const preEmail = ctx.query.email || '';
+  const showCodeStep = (email) => {
+    ctx.render(h`<div class="narrow"><h1>Enter reset code</h1>
+      <div class="card">
+        <p>If <b>${email}</b> has an account, we sent a password reset email to it.</p>
+        <div class="verify-box" style="margin-bottom:14px">
+          <p class="small" style="margin:0 0 6px"><b>Where to look:</b></p>
+          <ul class="small" style="margin:0;padding-left:18px">
+            <li>Check your <b>Inbox</b>, <b>Spam/Junk</b>, and <b>Promotions</b> folders.</li>
+            <li>If the email contains a <b>6-digit reset code</b>, enter it below.</li>
+            <li>If the email contains a <b>reset link</b>, simply tap it to choose a new password.</li>
+          </ul>
+        </div>
+        <form id="vf">
+          <label for="em2">Email</label><input id="em2" type="email" required value="${email}" autocomplete="email">
+          <label for="tok">6-digit reset code</label><input id="tok" type="text" inputmode="numeric" pattern="[0-9]{6,8}" maxlength="8" placeholder="e.g. 123456" autocomplete="one-time-code" required>
+          <p class="err" id="vmsg" role="alert"></p>
+          <button class="btn block" type="submit">Verify code &amp; reset password</button>
+        </form>
+        <div class="row between" style="margin-top:12px">
+          <button class="btn sm ghost" type="button" id="resendResetBtn">Resend reset email</button>
+          <a class="small" href="#/login">Back to sign in</a>
+        </div>
+        <p class="small" id="resendResetMsg" style="margin:6px 0 0"></p>
+      </div></div>`);
+
+    $('#vf', ctx.view).addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#vmsg').textContent = '';
+      await guard($('button[type=submit]', e.target), async () => {
+        const em = $('#em2').value.trim();
+        const token = $('#tok').value.trim();
+        const { error } = await sb.auth.verifyOtp({ email: em, token, type: 'recovery' });
+        if (error) {
+          $('#vmsg').textContent = /expired|invalid/i.test(errMsg(error))
+            ? 'That reset code is invalid or expired. Please check the digits or tap Resend reset email.'
+            : friendly(error);
+          return;
+        }
+        toast('Code verified! Choose your new password.', 'success');
+        go('/reset');
+      });
+    });
+
+    const rb = $('#resendResetBtn', ctx.view);
+    rb.addEventListener('click', async () => {
+      const target = $('#em2', ctx.view).value.trim() || email;
+      await guard(rb, async () => {
+        const { error } = await sb.auth.resetPasswordForEmail(target, {
+          redirectTo: emailRedirectUrl(),
+        });
+        const msgEl = $('#resendResetMsg', ctx.view);
+        if (error) { msgEl.className = 'err small'; msgEl.textContent = friendly(error); return; }
+        msgEl.className = 'ok small';
+        msgEl.textContent = `Reset email sent again to ${target}. Check Inbox and Spam/Junk.`;
+        let wait = 60;
+        rb.disabled = true;
+        const timer = setInterval(() => {
+          wait--;
+          if (!document.body.contains(rb) || wait <= 0) {
+            clearInterval(timer);
+            rb.disabled = false;
+            rb.textContent = 'Resend reset email';
+            return;
+          }
+          rb.textContent = `Resend again in ${wait}s`;
+        }, 1000);
+      });
+    });
+  };
+
+  ctx.render(h`<div class="narrow"><h1>Forgot your password?</h1><form class="card" id="f">
+    <p>Type the email for your account (owner, staff, or customer) and we will send you a reset code or link.</p>
+    <label for="em">Email</label><input id="em" type="email" required value="${preEmail}" autocomplete="email">
+    <p class="err" id="msg" role="alert"></p>
+    <button class="btn block" type="submit">Send reset code</button>
+    <div class="row between" style="margin-top:12px">
+      <button class="btn sm ghost" type="button" id="haveCode">I already have a code</button>
+      <a class="small" href="#/login">Back to sign in</a>
+    </div></form></div>`);
+  $('#haveCode', ctx.view).addEventListener('click', () => {
+    showCodeStep($('#em', ctx.view).value.trim());
+  });
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
-    await guard($('button', e.target), async () => {
-      const { error } = await sb.auth.resetPasswordForEmail($('#em').value.trim(), { redirectTo: location.origin + location.pathname });
+    const email = $('#em').value.trim();
+    await guard($('button[type=submit]', e.target), async () => {
+      const { error } = await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: emailRedirectUrl(),
+      });
       if (error) { $('#msg').textContent = friendly(error); return; }
       // the same message is shown whether or not the email has an account
-      ctx.render(h`<div class="card narrow center"><h2>Check your email</h2><p>If this email has an account, a reset link is on its way.</p></div>`);
+      showCodeStep(email);
     });
   });
 }
 export async function reset(ctx) {
-  if (!state.session) { ctx.render(h`<div class="card narrow center"><p>This link has expired. Please ask for a new one.</p><a class="btn" href="#/forgot">Forgot password</a></div>`); return; }
+  if (!state.session) {
+    ctx.render(h`<div class="card narrow center">
+      <h2>Link or code expired</h2>
+      <p>Please request a new password reset code to continue.</p>
+      <a class="btn" href="#/forgot">Request reset code</a></div>`);
+    return;
+  }
   ctx.render(h`<div class="narrow"><h1>Choose a new password</h1><form class="card" id="f">
-    <label for="pw">New password (at least 8 characters)</label><input id="pw" type="password" minlength="8" required autocomplete="new-password"><p class="err" id="msg"></p><button class="btn" type="submit">Save password</button></form></div>`);
+    <label for="pw">New password (at least 8 characters)</label><input id="pw" type="password" minlength="8" required autocomplete="new-password">
+    <label for="pw2">Confirm new password</label><input id="pw2" type="password" minlength="8" required autocomplete="new-password">
+    <p class="err" id="msg" role="alert"></p>
+    <button class="btn block" type="submit">Save new password</button></form></div>`);
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
-    await guard($('button', e.target), async () => {
+    if ($('#pw').value !== $('#pw2').value) { $('#msg').textContent = 'The two passwords are not the same.'; return; }
+    await guard($('button[type=submit]', e.target), async () => {
       const { error } = await sb.auth.updateUser({ password: $('#pw').value });
       if (error) { $('#msg').textContent = friendly(error); return; }
-      toast('Your password has been changed.', 'success'); go('/');
+      toast('Your password has been changed.', 'success');
+      go(state.isStaff ? '/admin' : '/');
     });
   });
 }
