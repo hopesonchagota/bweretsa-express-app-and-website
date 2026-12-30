@@ -53,12 +53,12 @@ export async function dashboard(ctx) {
   const cm = await customerMap(rec.map((o) => o.customer_id));
   const revenue = wk.filter((o) => ['delivered', 'paid'].includes(o.status)).reduce((s, o) => s + Number(o.total_service_fee), 0);
   ctx.render(h`<h1>Dashboard</h1><p class="muted">Signed in as <b>${state.customer.name}</b> (${ROLE_LABEL[state.role]})</p>
-  <div class="grid g4"><div class="kpi"><b>${pending.length}</b><span>Pending orders</span></div><div class="kpi"><b>${pending.filter((o) => !o.whatsapp_received).length}</b><span>Waiting for WhatsApp confirmation</span></div>
+  <div class="grid g4"><div class="kpi"><b>${pending.length}</b><span>Pending orders</span></div><div class="kpi"><b>${pending.filter((o) => !o.whatsapp_received).length}</b><span>New orders to confirm</span></div>
     <div class="kpi"><b>${prog.count || 0}</b><span>In progress</span></div>
     ${can('settings') ? h`<div class="kpi"><b>${mwk(revenue)}</b><span>Service fees delivered this week</span></div>` : ''}</div>
   <div class="row between" style="margin-top:18px"><h2>Latest orders</h2><a href="#/admin/orders">All orders</a></div>
   <div class="tablewrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>For</th><th class="num">Fee</th></tr></thead><tbody>
-    ${rec.map((o) => h`<tr class="click" data-o="${o.id}"><td><b>${o.order_code}</b>${o.status === 'new' && !o.whatsapp_received ? h` <span class="pill">WhatsApp?</span>` : ''}</td><td>${cName(cm, o.customer_id)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.delivery_date)}</td><td class="num">${mwk(o.total_service_fee)}</td></tr>`)}
+    ${rec.map((o) => h`<tr class="click" data-o="${o.id}"><td><b>${o.order_code}</b>${o.status === 'new' && !o.whatsapp_received ? h` <span class="pill">New</span>` : ''}</td><td>${cName(cm, o.customer_id)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.delivery_date)}</td><td class="num">${mwk(o.total_service_fee)}</td></tr>`)}
     ${rec.length ? '' : h`<tr><td colspan="5" class="center muted">No orders yet.</td></tr>`}</tbody></table></div>
   <div class="grid g3" style="margin-top:18px">
     ${can('orders') ? h`<a class="card" href="#/admin/trip"><b>Trip planner</b><br><span class="small muted">Plan the next Saturday: shopping list and costs.</span></a>` : ''}
@@ -80,7 +80,7 @@ export async function orders(ctx) {
     <div style="align-self:end"><button class="btn navy" type="submit">Filter</button></div></form>
   <p class="small muted">${list.length} order${list.length === 1 ? '' : 's'}</p>
   <div class="tablewrap"><table><thead><tr><th>Order</th><th>Customer</th><th>Status</th><th>For</th><th>Source</th><th class="num">Fee</th></tr></thead><tbody>
-    ${list.slice(0, 300).map((o) => h`<tr class="click" data-o="${o.id}"><td><b>${o.order_code}</b>${o.status === 'new' && !o.whatsapp_received ? h` <span class="pill">WhatsApp?</span>` : ''}</td><td>${cName(cm, o.customer_id)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.delivery_date)}${o.urgent ? ' (urgent)' : ''}</td><td>${(o.markets || []).map(marketName).join(', ')}</td><td class="num">${mwk(o.total_service_fee)}</td></tr>`)}
+    ${list.slice(0, 300).map((o) => h`<tr class="click" data-o="${o.id}"><td><b>${o.order_code}</b>${o.status === 'new' && !o.whatsapp_received ? h` <span class="pill">New</span>` : ''}</td><td>${cName(cm, o.customer_id)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.delivery_date)}${o.urgent ? ' (urgent)' : ''}</td><td>${(o.markets || []).map(marketName).join(', ')}</td><td class="num">${mwk(o.total_service_fee)}</td></tr>`)}
     ${list.length ? '' : h`<tr><td colspan="6" class="center muted">No orders match.</td></tr>`}</tbody></table></div>
   <button class="btn ghost sm no-print" id="exp" style="margin-top:10px">Export to CSV</button>`);
   on(ctx.view, 'click', 'tr[data-o]', (e, tr) => go('/admin/orders/' + tr.dataset.o));
@@ -122,7 +122,7 @@ export async function orderDetail(ctx) {
     <div><label for="s">New status</label><select id="s">${STATUSES.map((s) => `<option value="${s}" ${s === o.status ? 'selected' : ''}>${STATUS_LABEL[s]}</option>`).joinRaw()}</select></div>
     <div><label for="msg">Message the customer will see</label><input id="msg" placeholder="e.g. Bought at Mitundu, on the way tomorrow"></div></div>
     <label for="int">Internal note (staff only, the customer never sees this)</label><input id="int" placeholder="e.g. Supplier note, change from the market">
-    <label class="check"><input type="checkbox" id="rc" ${o.whatsapp_received ? 'checked' : ''}> WhatsApp message received${o.whatsapp_received_at ? ' (' + fmtDateTime(o.whatsapp_received_at) + ')' : ''}</label>
+    <label class="check"><input type="checkbox" id="rc" ${o.whatsapp_received ? 'checked' : ''}> Order received &amp; confirmed in app${o.whatsapp_received_at ? ' (' + fmtDateTime(o.whatsapp_received_at) + ')' : ''}</label>
     <button class="btn" type="submit">Save update</button></form></div>
   <div class="grid g2" style="margin-top:14px"><div><h3>Items</h3><div class="tablewrap"><table><thead><tr><th>Item</th><th class="num">Qty</th><th>Source</th><th class="num">Actual price (MWK)</th></tr></thead><tbody>
     ${b.items.map((i) => h`<tr><td>${i.item_name}${i.note ? h`<br><span class="small muted">${i.note}</span>` : ''}</td><td class="num">${num(i.quantity)} ${i.unit}</td><td>${marketName(i.market) || '-'}</td><td class="num"><input class="ap" data-i="${i.id}" type="number" min="0" step="50" value="${i.actual_price ?? ''}" style="width:110px"></td></tr>`)}</tbody></table></div>
@@ -133,8 +133,17 @@ export async function orderDetail(ctx) {
   <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Status history</h3>${timeline(b.history)}</div>
     <div class="card"><h3>Internal notes</h3>${(notes.data || []).length ? (notes.data || []).map((n) => h`<p class="small"><b>${fmtDateTime(n.created_at)}</b><br>${n.note}</p>`) : note('No internal notes yet.')}</div></div>
   <div class="row no-print" style="margin:14px 0"><button class="btn ghost sm" onclick="window.print()">Print</button>${isAdminRole() ? h`<button class="btn danger sm" id="del">Delete order</button>` : ''}</div>
-  ${can('messages') && b.conv ? h`<h3>Chat with the customer</h3><div id="chat"></div>` : ''}`);
-  if (can('messages') && b.conv) { const stop = await mountChat($('#chat', ctx.view), b.conv.id, { admin: true }); ctx.onLeave(stop); }
+  ${can('messages') && b.conv ? h`<h3>Chat with the customer (negotiate fee &amp; confirm)</h3><div id="chat"></div>` : ''}`);
+  if (can('messages') && b.conv) {
+    const orderReplies = [
+      "Order received! Let's agree on your service fee.",
+      "For these goods, our halfway transport fee is MWK ",
+      "That works for us — order confirmed!",
+      "Sorry, one item is out of stock. Would you like a replacement?",
+    ];
+    const stop = await mountChat($('#chat', ctx.view), b.conv.id, { admin: true, quickReplies: orderReplies });
+    ctx.onLeave(stop);
+  }
   $('#sf').addEventListener('submit', async (e) => {
     e.preventDefault();
     await guard($('button', e.target), async () => {
@@ -377,12 +386,12 @@ export async function staff(ctx) {
 }
 
 // ---------- business settings ----------
-const TOGGLES = [['whatsapp_handoff', 'Send orders through WhatsApp (the customer presses Send)'], ['collection_enabled', 'Let customers choose collection instead of delivery'], ['show_fee_estimate', 'Show an estimated service fee on the review screen']];
+const TOGGLES = [['collection_enabled', 'Let customers choose collection instead of delivery'], ['show_fee_estimate', 'Show an estimated service fee on the review screen']];
 export async function settings(ctx) {
   const s = (k, d = '') => setting(k, d);
   const fares = Object.entries(state.fares);
   ctx.render(h`<h1>Business settings</h1><form id="f">
-  <div class="card"><h3>Contact and WhatsApp</h3><div class="field-row"><div><label for="cp">Business phone</label><input id="cp" value="${s('contact_phone')}"></div><div><label for="ce">Business email</label><input id="ce" type="email" value="${s('contact_email')}"></div><div><label for="wn">WhatsApp number for orders</label><input id="wn" value="${s('whatsapp_order_number')}"></div></div>
+  <div class="card"><h3>Contact and WhatsApp (Help only)</h3><div class="field-row"><div><label for="cp">Business phone</label><input id="cp" value="${s('contact_phone')}"></div><div><label for="ce">Business email</label><input id="ce" type="email" value="${s('contact_email')}"></div><div><label for="wn">WhatsApp number (for Help &amp; questions)</label><input id="wn" value="${s('whatsapp_order_number')}"></div></div>
     ${TOGGLES.map(([k, l]) => h`<label class="check"><input type="checkbox" data-t="${k}" ${s(k) === 'on' ? 'checked' : ''}> ${l}</label>`)}
     <label for="su">Website address (used on flyers)</label><input id="su" value="${s('site_url')}" placeholder="https://yourname.netlify.app"></div>
   <div class="card" style="margin-top:12px"><h3>Messages shown to customers</h3><label for="bt">Banner at the top of the website (leave empty for none)</label><input id="bt" value="${s('banner_text')}">

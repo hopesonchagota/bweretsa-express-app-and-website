@@ -152,3 +152,18 @@ body.has-tabs footer.foot{padding-bottom:90px}
   .flyer{height:128mm}.wrap{max-width:none;padding:0}
 }
 .card{color:inherit}a.card{text-decoration:none}
+/* upgraded brand logo & stickman animated videos */
+.brand img{object-fit:cover;border:1px solid rgba(255,255,255,.2);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.hero-logo-card{background:#fff;border-radius:18px;padding:12px 14px;box-shadow:0 12px 32px rgba(0,0,0,.28);max-width:340px;justify-self:center;width:100%}
+.hero-logo-card img{display:block;width:100%!important;height:auto;border-radius:10px}
+@media(max-width:700px){.hero-logo-card{max-width:260px;margin:0 auto}}
+.flyer img.l{width:170px;height:auto;object-fit:contain;border-radius:6px}
+button.chip{cursor:pointer;font-family:inherit}
+.stickman-stage{position:relative;border-radius:var(--r);overflow:hidden;background:var(--navy);aspect-ratio:2/1;border:1px solid var(--line)}
+.stickman-stage canvas{display:block;width:100%;height:100%}
+.stickman-stage .play{position:absolute;inset:0;margin:auto;width:72px;height:72px;border-radius:50%;background:var(--orange);color:var(--navy);border:3px solid #fff;font-size:1.9rem;cursor:pointer;box-shadow:0 6px 20px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding-left:5px}
+.stickman-stage .play[hidden]{display:none}
+.stickman-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.stickman-controls input[type=range]{flex:1;min-width:130px;padding:0;border:0;accent-color:var(--orange)}
+.verify-box{background:#f7faff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:12px 0;text-align:left}
+

@@ -10,7 +10,8 @@ import * as adm2 from './pages/admin2.js';
 import * as adm3 from './pages/admin3.js';
 import './chat.js';
 
-const cameFrom = location.hash; // so we can notice email-verification links
+const cameFrom = location.search + location.hash; // detect both PKCE (?code=) and hash email-verification links
+let verifyToasted = false;
 const A = { auth: true };
 const S = (area) => ({ auth: true, area });
 const routes = [
@@ -65,7 +66,7 @@ function renderShell() {
   document.body.classList.toggle('has-tabs', loggedIn && !onAdmin);
   $('#app').innerHTML = h`
     <header class="topbar"><div class="wrap">
-      <a class="brand" href="#/"><img src="logo-mark.svg" alt="" width="34" height="34"><span>${SITE_NAME}</span></a>
+      <a class="brand" href="#/"><img src="icons/bweretsa-icon.jpg" alt="" width="34" height="34"><span>${SITE_NAME}</span></a>
       <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">&#9776;</button>
       <nav class="nav" id="nav" aria-label="Main">
         ${links.map(([p, t]) => h`<a href="#${p}" data-p="${p}">${t}</a>`)}
@@ -198,7 +199,10 @@ async function boot() {
   await loadCustomer(); await loadNotifs();
   renderShell(); listenNotifs();
   await route();
-  if (/type=signup|type=email|type=magiclink/.test(cameFrom) && state.session) toast('Your email is verified. Welcome!', 'success');
+  if (/type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && state.session && !verifyToasted) {
+    verifyToasted = true;
+    toast('Your email is verified. Welcome!', 'success');
+  }
   if (/type=recovery/.test(cameFrom)) go('/reset');
 
   sb.auth.onAuthStateChange(async (event, session) => {
@@ -206,6 +210,10 @@ async function boot() {
     state.session = session; welcomeChecked = false;
     await loadCustomer(); await loadNotifs(); listenNotifs(); renderShell();
     if (event === 'PASSWORD_RECOVERY') { go('/reset'); return; }
+    if (event === 'SIGNED_IN' && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
+      verifyToasted = true;
+      toast('Your email is verified. Welcome!', 'success');
+    }
     await route();
   });
   window.addEventListener('hashchange', route);

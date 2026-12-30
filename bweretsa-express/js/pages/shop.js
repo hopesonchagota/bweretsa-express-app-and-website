@@ -1,6 +1,6 @@
 // Shopping: catalogue, search, product, cart, review order, WhatsApp hand-off.
-import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js';
-import { setting, flag, marketName, feeFor } from '../data.js';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js';
+import { setting, flag, marketName } from '../data.js';
 import { productCard, bindProductActions, itemsTable, statusText } from './shared.js';
 
 async function loadCatalogue() {
@@ -43,8 +43,7 @@ export async function product(ctx) {
     <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat.data ? h`<span class="pill">${cat.data.name}</span>` : ''}</p>
     <p>${p.description || ''}</p>
     <p class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' &middot; Bought at: ' + marketName(p.market) : ''}</p>
-    ${p.guide_price ? h`<p>Guide price: about <b>${mwk(p.guide_price)}</b>${p.unit ? ' per ' + p.unit : ''}</p>` : ''}
-    <p class="small muted">The business confirms the final price before buying.</p>
+    <p class="small muted"><b>Pricing:</b> Halfway transport, negotiable based on the amount of goods. Final price and fee are agreed directly before buying.</p>
     <label for="qty">Quantity${p.unit ? ' (' + p.unit + ')' : ''}</label>
     <div class="qty"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input id="qty" type="number" min="0.5" step="0.5" value="1"><button type="button" data-d="1" aria-label="More">+</button></div>
     <p style="margin-top:14px"><button class="btn block" id="add" ${out ? 'disabled' : ''}>${out ? 'Out of stock' : 'Add to order'}</button></p></div></div>
@@ -107,13 +106,29 @@ export async function cartPage(ctx) {
   on(ctx.view, 'click', '[data-rm]', (e, b) => { cart.remove(b.closest('[data-k]').dataset.k); draw(); });
 }
 
-// ---------- creating the order ----------
+// ---------- creating the order (inside the app, notifies owner via email) ----------
+async function notifyOwnerEmail(orderId) {
+  try {
+    const token = state.session?.access_token;
+    if (!token) return;
+    await fetch('/api/notify-order', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+      },
+      body: JSON.stringify({ orderId }),
+    });
+  } catch { /* order is already saved safely in Supabase */ }
+}
+
 export async function submitOrder(p) {
   const { data: order, error } = await sb.from('orders').insert(p.order).select().single();
   if (error) throw error;
   const rows = p.items.map((i) => ({ order_id: order.id, item_name: i.name, product_id: i.product_id, quantity: i.qty, unit: i.unit, market: i.market || null, note: i.note || null }));
   const r = await sb.from('order_items').insert(rows);
   if (r.error) throw r.error;
+  notifyOwnerEmail(order.id);
   return order;
 }
 queue.register('order', submitOrder);
@@ -125,14 +140,16 @@ export async function review(ctx) {
   const markets = [...new Set(items.map((i) => i.market).filter(Boolean))];
   const { data: loy } = await sb.rpc('my_loyalty');
   const disc = loy ? Number(loy.discount) : 0;
-  const fee = feeFor(markets, disc);
   const collection = flag('collection_enabled');
   ctx.render(h`<h1>Review your order</h1>
   <div class="grid g2"><div>
     <div class="card"><h3>Items</h3>${items.map((i) => h`<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${i.name}${i.note ? h` <span class="small muted">(${i.note})</span>` : ''}</span><b>${num(i.qty)} ${i.unit}</b></div>`)}<p><a href="#/cart">Change items</a></p></div>
-    ${flag('show_fee_estimate', 'on') ? h`<div class="summary" style="margin-top:14px"><b>Estimated service fee: ${markets.some((m) => ['mitundu', 'town'].includes(m)) ? mwk(fee.total) : 'to be confirmed'}</b>
-      ${disc ? h`<br><span class="small">Includes your ${disc}% loyalty discount.</span>` : ''}
-      <br><span class="small">This is an estimate. The business confirms the final fee and the price of the goods before buying. The goods are paid separately.</span></div>` : ''}
+    <div class="summary" style="margin-top:14px;border:2px solid var(--orange)">
+      <b>Service fee: Halfway transport (negotiable)</b>
+      <br><span class="small">Our basic strategy is <b>half of the transport cost</b>, negotiated based on the amount of goods — less for small goods, higher for a lot of goods.</span>
+      ${disc ? h`<br><span class="small">Your <b>${disc}% loyalty discount</b> will apply to the agreed fee.</span>` : ''}
+      <br><span class="small">We confirm the final fee and the real cost of the goods directly with you before buying. Goods are paid separately.</span>
+    </div>
   </div>
   <form class="card" id="f"><h3>Your details</h3>
     <p class="small muted">Name: <b>${c.name}</b> &middot; Phone: <b>${c.phone || 'not set'}</b> &middot; <a href="#/account/profile/edit">Edit</a></p>
@@ -142,9 +159,9 @@ export async function review(ctx) {
     <div><label for="pm">How you plan to pay</label><select id="pm">${Object.entries(PAY_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).joinRaw()}</select></div></div>
     <label class="check"><input type="checkbox" id="ur"> This order is urgent</label>
     <label for="nt">Note for the business (optional)</label><textarea id="nt"></textarea>
-    <div class="notice" style="margin-top:12px">No online payment. You pay the business directly, outside the app. ${flag('whatsapp_handoff', 'on') ? 'On the next screen we prepare a WhatsApp message and you press Send.' : ''} Your order is only confirmed when the business confirms it.</div>
+    <div class="notice" style="margin-top:12px">Your order stays <b>inside the app</b>. No online payment and no WhatsApp redirect needed — the business is notified right away and will reply in your <b>order chat</b> inside the app to confirm the order and agree on the service fee.</div>
     <p class="err" id="msg" role="alert"></p>
-    <button class="btn block" type="submit" style="margin-top:10px">Confirm and continue</button></form></div>`);
+    <button class="btn block" type="submit" style="margin-top:10px">Place order in the app</button></form></div>`);
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
     await guard($('button[type=submit]', e.target), async () => {
@@ -156,7 +173,7 @@ export async function review(ctx) {
       if (!navigator.onLine) { queue.add('order', payload); cart.clear(); toast('You are offline. Your order will be saved when you are back online.'); go('/account/orders'); return; }
       const order = await submitOrder(payload);
       cart.clear();
-      go('/handoff/' + order.id);
+      go('/sent/' + order.id);
     });
   });
 }
@@ -173,25 +190,20 @@ export function orderMessage(o, items) {
 }
 
 export async function handoff(ctx) {
-  const [o, it] = await Promise.all([sb.from('orders').select('*').eq('id', ctx.params.id).maybeSingle(), sb.from('order_items').select('*').eq('order_id', ctx.params.id).order('created_at')]);
-  if (!o.data) { ctx.render(h`<div class="card center"><h2>Order not found</h2><a class="btn" href="#/account/orders">My orders</a></div>`); return; }
-  const order = o.data, items = it.data || [];
-  const wa = flag('whatsapp_handoff', 'on') && setting('whatsapp_order_number');
-  ctx.render(h`<div class="narrow"><h1>Send your order</h1>
-  <div class="card"><p>Your order <b>${order.order_code}</b> is saved in the app as <span class="badge st-new">Pending</span>. It is <b>not confirmed</b> until the business confirms it.</p>
-  <h3>Your order</h3>${itemsTable(items)}</div>
-  ${wa ? h`<div class="card" style="margin-top:14px"><h3>Step 2: send it on WhatsApp</h3>
-    <p>We prepared the message for you. WhatsApp opens with your order ready. <b>Press Send</b> in WhatsApp. If you do not press Send, the business will not receive your order message.</p>
-    <a class="btn green block" id="wa" target="_blank" rel="noopener" href="${waLink(setting('whatsapp_order_number'), orderMessage(order, items))}">Send order on WhatsApp</a></div>` : ''}
-  <div class="card" style="margin-top:14px"><h3>What happens next</h3><ol><li>The business checks your order and confirms prices and delivery.</li><li>You follow the progress in the app: Pending, Bought, In Transit, Delivered.</li><li>You pay the business directly when the order is confirmed or delivered. Do not pay before the business confirms.</li></ol>
-  <a class="btn navy block" href="#/sent/${order.id}">${wa ? 'I have sent it' : 'Continue'}</a></div></div>`);
+  go('/sent/' + ctx.params.id);
 }
 
 export async function sent(ctx) {
   const { data: o } = await sb.from('orders').select('*').eq('id', ctx.params.id).maybeSingle();
   if (!o) { go('/account/orders'); return; }
-  ctx.render(h`<div class="narrow center"><div class="card"><div style="font-size:3rem">&#9989;</div><h1>Order saved</h1>
-  <p>Order <b>${o.order_code}</b></p><p><span class="badge st-new">Pending</span></p><p>${statusText(o)}</p>
-  <p class="small muted">The business will confirm your order. Prices and delivery times are confirmed by the business.</p>
-  <div class="row" style="justify-content:center"><a class="btn" href="#/account/orders/${o.id}">Track this order</a><a class="btn ghost" href="#/shop">Continue shopping</a></div></div></div>`);
+  const { data: it } = await sb.from('order_items').select('*').eq('order_id', ctx.params.id).order('created_at');
+  ctx.render(h`<div class="narrow center"><div class="card"><div style="font-size:3rem">&#9989;</div><h1>Order sent in the app!</h1>
+  <p>Order <b>${o.order_code}</b></p><p><span class="badge st-new">Pending</span></p>
+  <p>Your order has been received inside the app and Bweretsa Express has been notified. We will reply right inside your <b>order chat</b> to confirm your order and negotiate the service fee (halfway transport, based on your goods).</p>
+  <div style="text-align:left;margin:14px 0">${itemsTable(it || [])}</div>
+  <div class="row" style="justify-content:center;margin-top:14px">
+    <a class="btn" href="#/account/orders/${o.id}">Open order chat &amp; track</a>
+    <a class="btn ghost" href="#/shop">Continue shopping</a>
+  </div>
+  <p class="small muted" style="margin-top:12px">Need quick help? You can also <a href="#/help">visit Help</a> to ask a question on WhatsApp.</p></div></div>`);
 }

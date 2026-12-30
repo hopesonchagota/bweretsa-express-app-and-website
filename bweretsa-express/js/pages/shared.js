@@ -11,20 +11,26 @@ export function itemsTable(items, { showPrice = false } = {}) {
 }
 
 export function feeBreakdown(o) {
+  if (o.status === 'new' && !o.whatsapp_received) {
+    return h`<div class="summary">
+      <b>Pricing: Halfway transport (negotiable)</b>
+      <p class="small" style="margin:6px 0 0">Basic strategy is <b>half of the transport cost</b>, negotiated based on the amount of goods (less for small goods, higher for larger loads). Final fee and real market cost of the goods will be agreed directly with you before buying.</p>
+    </div>`;
+  }
   return h`<div class="summary">
-    <div class="row between"><span>Service fee</span><b>${mwk(o.base_fee)}</b></div>
+    <div class="row between"><span>Agreed service fee</span><b>${mwk(o.base_fee)}</b></div>
     ${Number(o.discount_amount) > 0 ? h`<div class="row between"><span>Loyalty discount (${num(o.discount_percent)}%)</span><b>- ${mwk(o.discount_amount)}</b></div>` : ''}
-    ${Number(o.extra_fee) > 0 ? h`<div class="row between"><span>Extra fee (heavy load or other)</span><b>${mwk(o.extra_fee)}</b></div>` : ''}
+    ${Number(o.extra_fee) > 0 ? h`<div class="row between"><span>Load adjustment</span><b>${mwk(o.extra_fee)}</b></div>` : ''}
     <div class="row between"><span><b>Total service fee</b></span><b>${mwk(o.total_service_fee)}</b></div>
     <div class="row between small"><span>Cost of the goods (confirmed by the owner, paid separately)</span><span>${o.goods_cost_actual != null ? mwk(o.goods_cost_actual) : 'to be confirmed'}</span></div>
   </div>`;
 }
 
-/** What the customer should read about the order status (blueprint wording) */
+/** What the customer should read about the order status */
 export function statusText(o) {
   if (o.status === 'new') return o.whatsapp_received
-    ? 'Pending: your order has been received and is being reviewed.'
-    : 'Pending: waiting for the business to confirm your WhatsApp message.';
+    ? 'Pending: your order has been received. Chat with us below to confirm your service fee.'
+    : 'Pending: order placed in the app. Waiting for Bweretsa Express to confirm and chat with you.';
   return { confirmed: 'Confirmed.', bought: 'Bought: your items have been bought.', on_the_way: 'In Transit: your order is on its way.',
     delivered: 'Delivered.', paid: 'Delivered and paid. Thank you.', cancelled: 'Cancelled.' }[o.status] || STATUS_LABEL[o.status];
 }
@@ -67,7 +73,6 @@ export function productCard(p) {
     <div class="pad"><a href="#/product/${p.id}" style="text-decoration:none"><b>${p.name}</b></a>
       <span class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' &middot; ' + marketName(p.market) : ''}</span>
       <span><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span></span>
-      ${p.guide_price ? h`<span class="small">Guide price: about ${mwk(p.guide_price)}${p.unit ? ' per ' + p.unit : ''}</span>` : ''}
       <div style="margin-top:auto;padding-top:8px"><button class="btn sm block" data-add="${p.id}" ${out ? 'disabled' : ''}>${out ? 'Out of stock' : 'Add to order'}</button></div></div></div>`;
 }
 export function bindProductActions(root, list) {

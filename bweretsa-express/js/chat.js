@@ -5,8 +5,12 @@ import { setting } from './data.js';
 queue.register('message', async (p) => { const { error } = await sb.from('messages').insert(p); if (error) throw error; });
 
 /** Show a chat thread inside `el`. Returns a function that stops the live updates. */
-export async function mountChat(el, convId, { admin = false } = {}) {
-  const quick = admin ? setting('quick_replies').split('||').map((s) => s.trim()).filter(Boolean) : [];
+export async function mountChat(el, convId, { admin = false, quickReplies = null } = {}) {
+  const quick = Array.isArray(quickReplies)
+    ? quickReplies
+    : admin
+      ? setting('quick_replies').split('||').map((s) => s.trim()).filter(Boolean)
+      : [];
   el.innerHTML = h`<div class="chat">
     <div class="chat-log" aria-live="polite"></div>
     ${quick.length ? h`<div class="quick">${quick.map((q) => h`<button type="button" data-q="${q}">${q}</button>`)}</div>` : ''}

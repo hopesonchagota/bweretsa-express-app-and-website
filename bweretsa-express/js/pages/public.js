@@ -1,9 +1,10 @@
 // Public pages: welcome, how it works, help, legal, login and registration.
-import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, toast, guard, errMsg, cart, STATUS_LABEL } from '../lib.js';
-import { setting, flag, introVideo, parseVideoLink, feeFor, marketName, fareMode, feeShare } from '../data.js';
-import { routeCosts, marketFees, waNumber } from '../pricing.js';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js';
+import { setting, introVideo, parseVideoLink } from '../data.js';
+import { waNumber } from '../pricing.js';
 import { stars, productCard, bindProductActions, statusText } from './shared.js';
 import { SITE_NAME, TAGLINE, SLOGAN } from '../config.js';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js';
 
 // ---------- introduction video (loads only after a tap, never plays by itself) ----------
 export function videoBlock(v, { heading = true } = {}) {
@@ -38,20 +39,19 @@ export function bindVideo(root) {
   });
 }
 
-// ---------- fee calculator ----------
+// ---------- pricing strategy (no fixed prices shown — halfway transport, negotiable) ----------
 export function calculator() {
-  const f = marketFees(state.fares, fareMode(), feeShare());
-  return h`<div class="card" id="calc"><h3>How much is my service fee?</h3>
-    <p class="small muted">The fee is half of the transport cost. The goods are paid separately. The owner confirms the final amount.</p>
-    <label class="check"><input type="checkbox" value="mitundu" checked> Items bought at Mitundu Market (fee ${mwk(f.mitundu)})</label>
-    <label class="check"><input type="checkbox" value="town"> Items bought in Lilongwe Town (fee ${mwk(f.town)})</label>
-    <p style="font-size:1.4rem;margin:8px 0"><b id="calcTotal">${mwk(f.mitundu)}</b> <span class="muted small">estimated service fee for a new customer</span></p>
-    <p class="small muted">Regular customers get a discount of 5% to 15% on the fee.</p></div>`;
+  return h`<div class="card summary" id="calc" style="border:2px solid var(--orange)">
+    <span class="pill" style="background:var(--orange);color:var(--navy);margin-bottom:8px">Basic Pricing Strategy</span>
+    <h3 style="margin-bottom:6px">Halfway transport — negotiable based on the amount of goods</h3>
+    <p style="margin:0 0 10px">We do not list fixed prices here. Our starting rule is simple: <b>half of the transport cost</b>, and we negotiate the final fee together based on how much you are ordering.</p>
+    <div class="grid g2" style="gap:8px;margin:8px 0">
+      <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px"><b>Small goods</b><br><span class="small muted">Lower fee — less to carry</span></div>
+      <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px"><b>A lot of goods</b><br><span class="small muted">Higher fee — heavier load</span></div>
+    </div>
+    <p class="small muted" style="margin:6px 0 0">Regular customers also earn loyalty discounts (5% to 15%) off the agreed fee. Everything is agreed directly before we buy.</p></div>`;
 }
-export function bindCalculator(root) {
-  const box = $('#calc', root); if (!box) return;
-  box.addEventListener('change', () => { $('#calcTotal', box).textContent = mwk(feeFor($$('input:checked', box).map((i) => i.value)).total); });
-}
+export function bindCalculator() {}
 
 // ---------- home: welcome screen for visitors, dashboard for signed-in customers ----------
 export async function home(ctx) {
@@ -70,19 +70,24 @@ export async function home(ctx) {
       <p>Bweretsa Express buys what you need at Mitundu Market and in Lilongwe Town and brings it to you in Bunda. Browse, prepare your order, and track it in the app.</p>
       <div class="row"><a class="btn" href="#/how">Get started</a><a class="btn ghost" href="#/login">Sign in</a><a class="btn ghost" href="#/shop">Browse products</a></div>
       ${r && r.total > 0 ? h`<p style="margin-top:14px">${stars(r.average)} <b>${r.average}</b> from ${r.total} rating${r.total == 1 ? '' : 's'}</p>` : ''}
-    </div><img src="logo-mark.svg" alt="Bweretsa Express"></div></section>
+    </div><div class="hero-logo-card"><img src="icons/bweretsa-logo-full.jpg" alt="Bweretsa Express"></div></div></section>
   <section class="block"><h2 class="center">How it works</h2><div class="grid g3 steps" style="margin-top:22px">
     <div class="card"><h3>Browse</h3><p>Look through our products and add what you need.</p></div>
     <div class="card"><h3>Prepare your order</h3><p>Check the items, quantities and your delivery place.</p></div>
-    <div class="card"><h3>${flag('whatsapp_handoff', 'on') ? 'Send it on WhatsApp' : 'Send it'}</h3><p>${flag('whatsapp_handoff', 'on') ? 'We prepare the message. You press Send in WhatsApp.' : 'Send your order and follow it in the app.'}</p></div></div></section>
-  ${v ? h`<section class="block" id="videoSection">${videoBlock(v)}</section>` : ''}
+    <div class="card"><h3>Place &amp; negotiate in app</h3><p>Submit your order right here. We get notified by email and reply in your order chat to confirm and agree on the halfway-transport fee.</p></div></div></section>
+  <section class="block" id="videoSection">
+    ${raw(adVideoBlock())}
+    <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
+    ${v ? h`<div style="margin-top:14px">${videoBlock(v)}</div>` : ''}
+  </section>
   ${products.length ? h`<section class="block"><div class="row between"><h2>Featured products</h2><a href="#/shop">See all</a></div><div class="grid g3">${products.map(productCard)}</div></section>` : ''}
   <section class="block"><div class="grid g2"><div>${calculator()}</div>
-    <div class="card"><h3>Simple and honest</h3><p>You pay the real price of the goods, plus a small service fee. The service fee is half of the transport cost. Prices and delivery times are confirmed by the business before buying.</p>
-    <p><b>No online payment.</b> You pay the business directly, outside the app.</p><p><a href="#/prices">See all prices</a></p></div></div></section>
+    <div class="card"><h3>Simple and honest</h3><p>You pay the real price of the goods, plus a negotiable service fee. Our basic pricing strategy is <b>halfway transport</b> (half of the transport cost), adjusted fairly based on the amount of goods — lower for small orders, higher for bigger loads.</p>
+    <p><b>No online payment.</b> You pay the business directly, outside the app.</p><p><a href="#/prices">How our pricing works</a></p></div></div></section>
   ${reviews.length ? h`<section class="block"><h2>What customers say</h2><div class="grid g3">${reviews.map((x) => h`<div class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b></div>`)}</div><p><a href="#/stories">More customer stories</a></p></section>` : ''}
   ${partners.length ? h`<section class="block"><h2>Businesses we serve</h2><p>${partners.map((p) => p.business_name).join(' · ')}</p></section>` : ''}`);
   bindVideo(ctx.view); bindCalculator(ctx.view); bindProductActions(ctx.view, products);
+  ctx.onLeave(bindStickmanPlayers(ctx.view));
 }
 
 async function dashboard(ctx) {
@@ -110,17 +115,19 @@ async function dashboard(ctx) {
 }
 
 export async function how(ctx) {
-  const f = marketFees(state.fares, fareMode(), feeShare());
-  const v = introVideo(); const wa = flag('whatsapp_handoff', 'on');
+  const v = introVideo();
   ctx.render(h`<h1>How it works</h1>
   <div class="grid g3 steps" style="margin:26px 0"><div class="card"><h3>1. Browse products</h3><p>Look through the catalogue by category, or search for what you need.</p></div>
   <div class="card"><h3>2. Prepare your order</h3><p>Choose quantities, check your delivery place, and review everything before you send it.</p></div>
-  <div class="card"><h3>3. ${wa ? 'Send it on WhatsApp' : 'Send your order'}</h3><p>${wa ? 'We prepare the WhatsApp message for you. You press Send. The business then confirms your order and updates you in the app.' : 'The business confirms your order and updates you in the app.'}</p></div></div>
-  <div class="grid g2"><div class="card"><h3>What to expect</h3><ul><li>Prices and delivery times are confirmed by the business. We do not promise a price or a time before it is confirmed.</li><li>There is <b>no online payment</b>. You pay the business directly, outside the app.</li><li>You can follow your order: Pending, Bought, In Transit, Delivered.</li></ul></div>
-  <div class="card"><h3>Where and when</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b> and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p>Service fee: half of the transport cost. Example: <b>${mwk(f.mitundu)}</b> for items from Mitundu and <b>${mwk(f.town)}</b> for items from Town.</p></div></div>
-  ${v ? h`<div style="margin-top:18px">${videoBlock(v)}</div>` : ''}
+  <div class="card"><h3>3. Place &amp; negotiate in app</h3><p>Send your order straight inside the app. The business gets an email alert, confirms your order, and chats with you inside the app to agree on the service fee. WhatsApp is only for Help or questions.</p></div></div>
+  <div class="grid g2"><div class="card"><h3>What to expect</h3><ul><li>Prices and delivery times are confirmed by the business. We do not list fixed prices before confirming with you.</li><li>There is <b>no online payment</b>. You pay the business directly, outside the app.</li><li>You can follow your order: Pending, Bought, In Transit, Delivered.</li></ul></div>
+  <div class="card"><h3>Where, when and fees</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b> and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p><b>Basic pricing: halfway transport</b> (half of the transport cost) — <b>negotiable based on the amount of goods</b>. Small goods cost less; larger loads cost more. Final price is agreed directly with you before buying.</p></div></div>
+  <div style="margin-top:18px">${raw(adVideoBlock())}</div>
+  <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
+  ${v ? h`<div style="margin-top:14px">${videoBlock(v)}</div>` : ''}
   <p class="center" style="margin-top:22px">${state.session ? h`<a class="btn" href="#/shop">Browse products</a>` : h`<a class="btn" href="#/agree">Continue</a> <a class="btn ghost" href="#/login">I already have an account</a>`}</p>`);
   bindVideo(ctx.view);
+  ctx.onLeave(bindStickmanPlayers(ctx.view));
 }
 
 export async function agree(ctx) {
@@ -134,20 +141,24 @@ export async function agree(ctx) {
 }
 
 export async function prices(ctx) {
-  const mode = fareMode(), share = feeShare();
-  const r = routeCosts(state.fares, mode), f = marketFees(state.fares, mode, share);
-  ctx.render(h`<h1>Prices and service fee</h1>
-  <div class="grid g2"><div class="card"><h3>What we do</h3><p>${setting('service_notes')}</p></div><div>${calculator()}</div></div>
-  <h2 style="margin-top:24px">Service fee</h2>
-  <div class="tablewrap"><table><thead><tr><th>Where we buy</th><th class="num">Round trip transport</th><th class="num">Your service fee (half)</th></tr></thead><tbody>
-    <tr><td>Mitundu Market</td><td class="num">${mwk(r.route1)}</td><td class="num"><b>${mwk(f.mitundu)}</b></td></tr>
-    <tr><td>Lilongwe Town</td><td class="num">${mwk(r.route2)}</td><td class="num"><b>${mwk(f.town)}</b></td></tr></tbody></table></div>
-  <p class="small muted">Fees follow the current bus fares and can change. An order with items from both places pays both fees. Pick-up at Waka Waka Market has no extra fee. The goods are paid separately at the real market price.</p>
-  <h2>Loyalty discounts</h2>
-  <div class="tablewrap"><table><thead><tr><th>Level</th><th>Completed orders in the last 90 days</th><th class="num">Discount on service fee</th></tr></thead><tbody>
+  ctx.render(h`<h1>How our pricing works</h1>
+  <div class="grid g2">
+    <div>${calculator()}</div>
+    <div class="card"><h3>What we do</h3><p>${setting('service_notes')}</p>
+      <p><b>Markets we visit:</b> Mitundu Market, Lilongwe Town, and Waka Waka Market on the way to Town.</p>
+      <p class="small muted">There are no fixed price tables on this website. The goods are paid separately at their real market price, and we agree the service fee with you directly before buying.</p>
+    </div>
+  </div>
+  <h2 style="margin-top:24px">How negotiation works</h2>
+  <div class="grid g3">
+    <div class="card"><h3>1. Basic rule: Halfway transport</h3><p>Every order starts with our simple baseline: <b>half of the transport cost</b>.</p></div>
+    <div class="card"><h3>2. Small goods = less</h3><p>Ordering just a few light items? We keep the fee lower and fair for you.</p></div>
+    <div class="card"><h3>3. A lot of goods = higher</h3><p>Ordering a big or heavy load? The fee is higher to match the extra effort and carrying space.</p></div>
+  </div>
+  <h2 style="margin-top:24px">Loyalty discounts</h2>
+  <div class="tablewrap"><table><thead><tr><th>Level</th><th>Completed orders in the last 90 days</th><th class="num">Discount on agreed fee</th></tr></thead><tbody>
     ${state.levels.map((l, i) => h`<tr><td>${l.name}</td><td>${l.min_orders}${state.levels[i + 1] ? ' to ' + (state.levels[i + 1].min_orders - 1) : ' or more'}</td><td class="num">${num(l.discount_percent)}%</td></tr>`)}</tbody></table></div>
-  <h2>How to pay</h2><div class="card"><p>${setting('payment_instructions')}</p></div>`);
-  bindCalculator(ctx.view);
+  <h2 style="margin-top:24px">How to pay</h2><div class="card"><p>${setting('payment_instructions')}</p></div>`);
 }
 
 export async function stories(ctx) {
@@ -182,9 +193,9 @@ export async function about(ctx) {
 export async function help(ctx) {
   const phone = setting('contact_phone'), email = setting('contact_email'), wa = setting('whatsapp_order_number');
   const faq = [
-    ['How do I place an order?', 'Browse the products, add what you need to your order, review it, and send it. If WhatsApp sending is switched on, we prepare the message and you press Send.'],
+    ['How do I place an order?', 'Browse the products, add what you need to your order, review it, and tap Place order in the app. We get notified by email and reply in your order chat to confirm and negotiate the service fee. WhatsApp is only for Help or general questions.'],
     ['Do I pay in the app?', 'No. The app never takes money. You pay the business directly: cash on delivery, Airtel Money or TNM Mpamba.'],
-    ['How much will it cost?', 'You pay the real price of the goods plus a service fee that is half of the transport cost. The business confirms the prices before buying.'],
+    ['How much will it cost?', 'Our basic pricing strategy is halfway transport (half of the transport cost), and the final fee is negotiable based on the amount of goods — lower for small goods, higher for a lot of goods. You also pay the real market price of the goods separately, confirmed before buying.'],
     ['When will my order arrive?', 'We usually go on Saturdays. The business confirms the delivery time. We do not promise a time before it is confirmed.'],
     ['How do I follow my order?', 'Open Orders in the app. You will see Pending, Bought, In Transit or Delivered, with a short message from the business.'],
     ['I made a mistake in my order. What now?', 'Open the order and tap Chat with us, or cancel it if it is still pending.'],
@@ -194,9 +205,12 @@ export async function help(ctx) {
     ${faq.map(([q, a]) => h`<details class="card" style="margin-bottom:8px"><summary><b>${q}</b></summary><p>${a}</p></details>`)}</div>
     <div class="card"><h3>Contact us</h3>
     <p><a class="btn block" href="${state.session ? '#/account/messages' : '#/login?next=%2Faccount%2Fmessages'}">Chat with us in the app</a></p>
+    <p><a class="btn green block" target="_blank" rel="noopener" href="${waLink(wa || '0988609202', 'Hello Bweretsa Express, I have a question.')}">Ask a question on WhatsApp</a></p>
+    <p class="small muted">Orders are placed and negotiated inside the app. Use WhatsApp above if you need help or have a question.</p>
     ${phone ? h`<p>Business phone: <a href="tel:${phone}">${phone}</a></p>` : ''}${email ? h`<p>Email: <a href="mailto:${email}">${email}</a></p>` : ''}
-    ${wa ? h`<p class="small muted">Orders sent on WhatsApp go to ${wa}.</p>` : ''}
-    <p class="small"><a href="#/terms">Terms of use</a> &middot; <a href="#/privacy">Privacy notice</a></p></div></div>`);
+    <p class="small"><a href="#/terms">Terms of use</a> &middot; <a href="#/privacy">Privacy notice</a></p></div></div>
+    <div style="margin-top:18px">${raw(stickmanBlock('tutorial'))}</div>`);
+  ctx.onLeave(bindStickmanPlayers(ctx.view));
 }
 
 const REVIEW_NOTE = 'This is a starting text. Please have it checked and update it before you launch.';
@@ -218,14 +232,54 @@ export async function privacy(ctx) {
 }
 
 // ---------- login, register, forgot, reset ----------
+const emailRedirectUrl = () => location.origin + location.pathname;
 export const friendly = (e) => {
   const m = errMsg(e);
   if (/invalid login/i.test(m)) return 'The email or password is not correct.';
-  if (/not confirmed/i.test(m)) return 'Please open the verification link we sent to your email first.';
+  if (/not confirmed|confirm your email/i.test(m)) return 'Please open the verification link we sent to your email first.';
   if (/already registered|already been registered/i.test(m)) return 'This email already has an account. Please sign in instead.';
+  if (/rate limit|too many/i.test(m)) return 'Too many emails were sent recently. Please wait a few minutes and try again (or check your Spam folder).';
   if (/password/i.test(m) && /least/i.test(m)) return 'Your password must have at least 8 characters.';
+  if (/email address.*invalid|unable to validate email/i.test(m)) return 'Please enter a valid email address.';
   return m;
 };
+function bindResendButton(root, email, btnId = 'resendBtn', msgId = 'resendMsg') {
+  const btn = $('#' + btnId, root);
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const targetEmail = typeof email === 'function' ? email() : email;
+    if (!targetEmail) { toast('Please type your email address first.', 'error'); return; }
+    await guard(btn, async () => {
+      const { error } = await sb.auth.resend({
+        type: 'signup',
+        email: targetEmail,
+        options: { emailRedirectTo: emailRedirectUrl() },
+      });
+      const msgEl = $('#' + msgId, root);
+      if (error) {
+        const text = friendly(error);
+        if (msgEl) { msgEl.className = 'err small'; msgEl.textContent = text; }
+        else toast(text, 'error');
+        return;
+      }
+      const ok = `Verification email sent again to ${targetEmail}. Check your Inbox and Spam/Junk folder.`;
+      if (msgEl) { msgEl.className = 'ok small'; msgEl.textContent = ok; }
+      toast('Verification email sent!', 'success');
+      let wait = 60;
+      btn.disabled = true;
+      const timer = setInterval(() => {
+        wait--;
+        if (!document.body.contains(btn) || wait <= 0) {
+          clearInterval(timer);
+          btn.disabled = false;
+          btn.textContent = 'Resend verification email';
+          return;
+        }
+        btn.textContent = `Resend again in ${wait}s`;
+      }, 1000);
+    });
+  });
+}
 const safeNext = (n) => (n && n.startsWith('/') && !n.startsWith('/admin') ? n : '/');
 export async function login(ctx) {
   const next = safeNext(ctx.query.next);
@@ -233,15 +287,26 @@ export async function login(ctx) {
     <label for="em">Email</label><input id="em" type="email" autocomplete="email" required>
     <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
     <p class="err" id="msg" role="alert"></p>
+    <div id="resendWrap" hidden class="verify-box">
+      <p class="small" style="margin:0 0 8px">Haven't received the verification email? Check your Spam/Junk folder or tap below to send a new link.</p>
+      <button class="btn sm ghost" type="button" id="resendBtn">Resend verification email</button>
+      <p class="small" id="resendMsg" style="margin:6px 0 0"></p>
+    </div>
     <button class="btn block" type="submit">Sign in</button>
     <p class="small"><a href="#/forgot">Forgot your password?</a></p></form>
     <p class="center">New here? <a href="#/agree">Create an account</a></p>
     <p class="center small muted">Staff? <a href="#/admin/login">Staff sign in</a></p></div>`);
+  bindResendButton(ctx.view, () => $('#em', ctx.view).value.trim());
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
-    await guard($('button', e.target), async () => {
+    $('#resendWrap').hidden = true;
+    await guard($('button[type=submit]', e.target), async () => {
       const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
-      if (error) { $('#msg').textContent = friendly(error); return; }
+      if (error) {
+        $('#msg').textContent = friendly(error);
+        if (/not confirmed|confirm your email/i.test(errMsg(error))) $('#resendWrap').hidden = false;
+        return;
+      }
       go(next);
     });
   });
@@ -264,14 +329,37 @@ export async function register(ctx) {
   $('#f', ctx.view).addEventListener('submit', async (e) => {
     e.preventDefault();
     if ($('#pw').value !== $('#pw2').value) { $('#msg').textContent = 'The two passwords are not the same.'; return; }
-    await guard($('button', e.target), async () => {
+    const email = $('#em').value.trim();
+    await guard($('button[type=submit]', e.target), async () => {
       const { data, error } = await sb.auth.signUp({
-        email: $('#em').value.trim(), password: $('#pw').value,
-        options: { data: { name: $('#nm').value.trim(), phone: $('#ph').value.trim(), type: $('#ty').value, business_name: $('#bn').value.trim(), delivery_place: $('#dp').value.trim() }, emailRedirectTo: location.origin + location.pathname },
+        email, password: $('#pw').value,
+        options: {
+          data: { name: $('#nm').value.trim(), phone: $('#ph').value.trim(), type: $('#ty').value, business_name: $('#bn').value.trim(), delivery_place: $('#dp').value.trim() },
+          emailRedirectTo: emailRedirectUrl(),
+        },
       });
       if (error) { $('#msg').textContent = friendly(error); return; }
-      if (data.session) { go('/'); return; }
-      ctx.render(h`<div class="card narrow center"><h2>Check your email</h2><p>We sent a verification link to <b>${$('#em').value}</b>. Open it, then come back and sign in.</p><a class="btn" href="#/login">Go to sign in</a></div>`);
+      if (data.session) { toast('Account created and signed in.', 'success'); go('/'); return; }
+      const alreadyExists = data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0;
+      ctx.render(h`<div class="card narrow center">
+        <h2>${alreadyExists ? 'Email already registered' : 'Check your email'}</h2>
+        <p>${alreadyExists
+          ? h`<b>${email}</b> already has an account. If you haven't verified it yet, tap resend below. Otherwise sign in.`
+          : h`We sent a verification link to <b>${email}</b>. Open the link in your email to confirm your account, then come back and sign in.`}</p>
+        <div class="verify-box">
+          <p class="small" style="margin:0 0 8px"><b>Didn't see the email?</b></p>
+          <ul class="small" style="margin:0 0 10px;padding-left:18px">
+            <li>Check your <b>Spam</b>, <b>Junk</b>, or <b>Promotions</b> folder.</li>
+            <li>Make sure <b>${email}</b> is spelled correctly.</li>
+            <li>Tap the button below to send the verification link again.</li>
+          </ul>
+          <button class="btn sm ghost" type="button" id="resendBtn">Resend verification email</button>
+          <p class="small" id="resendMsg" style="margin:6px 0 0"></p>
+        </div>
+        <div class="row center" style="justify-content:center;margin-top:12px">
+          <a class="btn" href="#/login">Go to sign in</a>
+        </div></div>`);
+      bindResendButton(ctx.view, email);
     });
   });
 }

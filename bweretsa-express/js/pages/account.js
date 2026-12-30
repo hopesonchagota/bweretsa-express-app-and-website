@@ -6,6 +6,7 @@ import { videoBlock, bindVideo, friendly } from './public.js';
 import { orderMessage } from './shop.js';
 import { mountChat } from '../chat.js';
 import { waLink } from '../lib.js';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js';
 
 export async function signOutFlow() {
   if (!(await confirmBox('Do you want to sign out?', 'Sign out', 'Sign out'))) return;
@@ -19,12 +20,14 @@ export async function watch(ctx) {
     await sb.from('customers').update({ welcome_video_seen: true, welcome_video_seen_at: new Date().toISOString() }).eq('id', state.customer.id);
     state.customer.welcome_video_seen = true;
   };
-  if (!v) { await done(); go('/'); return; }
   ctx.render(h`<div class="narrow"><h1>Welcome, ${(state.customer.name || '').split(' ')[0]}!</h1>
-  <p>Watch this short video to see how to order, how the fees work and how we keep your trust. Then browse our products.</p>
-  ${videoBlock(v, { heading: false })}
+  <p>Watch these short animated videos to see what Bweretsa Express does and how every icon works. Then browse our products.</p>
+  ${raw(adVideoBlock())}
+  <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
+  ${v ? h`<div style="margin-top:14px">${videoBlock(v, { heading: false })}</div>` : ''}
   <div class="row" style="margin-top:14px"><button class="btn" id="start">Start shopping</button><button class="btn ghost" id="skip">Skip</button></div></div>`);
   bindVideo(ctx.view);
+  ctx.onLeave(bindStickmanPlayers(ctx.view));
   $('#start').addEventListener('click', async () => { await done(); go('/shop'); });
   $('#skip').addEventListener('click', async () => { await done(); go('/'); });
 }
@@ -57,12 +60,11 @@ export async function orderDetail(ctx) {
   if (!o) { ctx.render(h`<div class="card center"><h2>Order not found</h2><a class="btn" href="#/account/orders">My orders</a></div>`); return; }
   const canCancel = ['new', 'confirmed'].includes(o.status);
   const canRate = ['delivered', 'paid'].includes(o.status) && !b.feedback;
-  const resend = o.status === 'new' && !o.whatsapp_received && flag('whatsapp_handoff', 'on') && setting('whatsapp_order_number');
   ctx.render(h`<p><a href="#/account/orders">&larr; My orders</a></p>
   <div class="row between"><h1 style="margin:0">${o.order_code}</h1>${statusBadge(o.status)}</div>
   <p class="muted">Placed ${fmtDateTime(o.created_at)} &middot; ${o.collection_type === 'collection' ? 'Collection' : 'Delivery'}: ${o.delivery_place} on ${fmtDate(o.delivery_date)}${o.urgent ? ' (urgent)' : ''}</p>
   <div class="card">${trackBar(o.status)}<p><b>${statusText(o)}</b></p>
-    ${resend ? h`<p class="small">Did the business not reply yet? <a target="_blank" rel="noopener" href="${waLink(setting('whatsapp_order_number'), orderMessage(o, b.items))}">Send the WhatsApp message again</a>.</p>` : ''}
+    <p class="small muted">Message us in the order chat below to negotiate the service fee (halfway transport) or update your order.</p>
   </div>
   <div class="grid g2" style="margin-top:14px"><div><h3>Items</h3>${itemsTable(b.items)}${o.notes ? h`<p class="small"><b>Your note:</b> ${o.notes}</p>` : ''}</div>
     <div><h3>Cost</h3>${feeBreakdown(o)}${payInfo(o, b.payments)}</div></div>
@@ -72,7 +74,7 @@ export async function orderDetail(ctx) {
     <label for="rc">Comment (optional)</label><textarea id="rc"></textarea>
     <label class="check"><input type="checkbox" id="rp"> You may show my first name and comment on the website.</label><button class="btn" type="submit">Send my rating</button></form></div>`
     : b.feedback ? h`<div class="card"><h3>Your rating</h3><p>${stars(b.feedback.rating)} ${b.feedback.comment || ''}</p><p class="small muted">${b.feedback.approved ? 'Shown on the website.' : 'Thank you. Ratings appear on the website only after the business approves them.'}</p></div>` : ''}
-  <h3 style="margin-top:18px">Chat about this order</h3><p class="small muted">Ask a question or report an order issue here.</p><div id="chat"></div>`);
+  <h3 style="margin-top:18px" id="chat-heading">Chat &amp; negotiate fee for this order</h3><p class="small muted">Send messages directly to Bweretsa Express inside the app — agree on the halfway-transport fee, ask about items, or report an issue.</p><div id="chat"></div>`);
   if (b.conv) { const stop = await mountChat($('#chat', ctx.view), b.conv.id); ctx.onLeave(stop); }
   $('#again')?.addEventListener('click', (e) => guard(e.target, () => reorder(o.id)));
   $('#cancel')?.addEventListener('click', async () => {
