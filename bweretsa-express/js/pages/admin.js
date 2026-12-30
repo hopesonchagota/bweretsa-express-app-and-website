@@ -5,6 +5,7 @@ import { setting, marketName, introVideo } from '../data.js';
 import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar } from './shared.js';
 import { friendly } from './public.js';
 import { mountChat } from '../chat.js';
+import { mergeCatalogue } from '../catalog.js';
 
 const note = (m) => h`<p class="small muted">${m}</p>`;
 const cName = (map, id) => (map[id] ? map[id].name : '(deleted customer)');
@@ -207,16 +208,18 @@ export async function orderDetail(ctx) {
 // ---------- products ----------
 export async function products(ctx) {
   const [p, c] = await Promise.all([fetchAll('products', '*', (b) => b.order('name')), sb.from('categories').select('*').order('sort')]);
-  const cats = Object.fromEntries((c.data || []).map((x) => [x.id, x.name]));
+  const merged = mergeCatalogue(c.data || [], p);
+  const cats = Object.fromEntries(merged.categories.map((x) => [x.id, x.name]));
   const showArch = ctx.query.a === '1', cf = ctx.query.c || '', txt = (ctx.query.q || '').toLowerCase();
-  const list = p.filter((x) => (showArch || x.active) && (!cf || x.category_id === cf) && (!txt || x.name.toLowerCase().includes(txt)));
+  const baseList = showArch ? [...merged.products, ...p.filter((x) => !x.active)] : merged.products;
+  const list = baseList.filter((x) => (showArch || x.active) && (!cf || x.category_id === cf) && (!txt || x.name.toLowerCase().includes(txt)));
   ctx.render(h`<div class="row between"><h1>Products</h1><a class="btn" href="#/admin/products/new">Add product</a></div>
   <form id="ff" class="field-row card" style="margin-bottom:12px"><div><label for="fq">Search</label><input id="fq" value="${ctx.query.q || ''}"></div>
-    <div><label for="fc">Category</label><select id="fc"><option value="">All</option>${(c.data || []).map((x) => `<option value="${x.id}" ${x.id === cf ? 'selected' : ''}>${esc(x.name)}</option>`).joinRaw()}</select></div>
+    <div><label for="fc">Category</label><select id="fc"><option value="">All</option>${merged.categories.map((x) => `<option value="${x.id}" ${x.id === cf ? 'selected' : ''}>${esc(x.name)}</option>`).joinRaw()}</select></div>
     <label class="check" style="align-self:end"><input type="checkbox" id="fa" ${showArch ? 'checked' : ''}> Show archived</label><div style="align-self:end"><button class="btn navy" type="submit">Filter</button></div></form>
   <div class="tablewrap"><table><thead><tr><th></th><th>Product</th><th>Category</th><th>Availability</th><th>Status</th><th></th></tr></thead><tbody>
-    ${list.map((x) => h`<tr><td>${x.image_url ? h`<img src="${x.image_url}" alt="" width="44" height="44" style="object-fit:cover;border-radius:8px">` : ''}</td><td><b>${x.name}</b><br><span class="small muted">${x.unit || ''} ${x.market ? '· ' + marketName(x.market) : ''}</span></td><td>${cats[x.category_id] || '-'}</td><td><span class="badge av-${x.availability}">${AVAIL_LABEL[x.availability]}</span></td><td>${x.active ? 'Active' : 'Archived'}</td>
-    <td class="row"><a class="btn sm ghost" href="#/admin/products/${x.id}">Edit</a><button class="btn sm ghost" data-arch="${x.id}" data-on="${x.active}">${x.active ? 'Archive' : 'Restore'}</button></td></tr>`)}
+    ${list.map((x) => h`<tr><td>${x.image_url ? h`<img src="${x.image_url}" alt="" width="44" height="44" style="object-fit:cover;border-radius:8px">` : ''}</td><td><b>${x.name}</b><br><span class="small muted">${x.unit || ''} ${x.market ? '· ' + marketName(x.market) : ''}</span></td><td>${cats[x.category_id] || '-'}</td><td><span class="badge av-${x.availability}">${AVAIL_LABEL[x.availability]}</span></td><td>${x.is_catalog ? 'Built-in' : (x.active ? 'Active' : 'Archived')}</td>
+    <td class="row">${x.is_catalog ? h`<span class="small muted">Shown in Shop</span>` : h`<a class="btn sm ghost" href="#/admin/products/${x.id}">Edit</a><button class="btn sm ghost" data-arch="${x.id}" data-on="${x.active}">${x.active ? 'Archive' : 'Restore'}</button>`}</td></tr>`)}
     ${list.length ? '' : h`<tr><td colspan="6" class="center muted">No products yet. Tap Add product.</td></tr>`}</tbody></table></div>`);
   $('#ff').addEventListener('submit', (e) => { e.preventDefault(); const q = new URLSearchParams(); if ($('#fq').value) q.set('q', $('#fq').value); if ($('#fc').value) q.set('c', $('#fc').value); if ($('#fa').checked) q.set('a', '1'); go('/admin/products?' + q); });
   on(ctx.view, 'click', '[data-arch]', async (e, b) => {
@@ -271,10 +274,11 @@ export async function productForm(ctx) {
 
 export async function categories(ctx) {
   const { data } = await sb.from('categories').select('*').order('sort');
-  const list = data || [];
+  const merged = mergeCatalogue(data || [], []);
+  const list = merged.categories;
   ctx.render(h`<div class="row between"><h1>Categories</h1><button class="btn" id="add">Add category</button></div>
   <div class="tablewrap"><table><thead><tr><th></th><th>Name</th><th>Order</th><th>Status</th><th></th></tr></thead><tbody>
-    ${list.map((x) => h`<tr><td>${x.image_url ? h`<img src="${x.image_url}" alt="" width="40" height="40" style="object-fit:cover;border-radius:8px">` : ''}</td><td><b>${x.name}</b></td><td>${x.sort}</td><td>${x.active ? 'Active' : 'Archived'}</td><td class="row"><button class="btn sm ghost" data-e="${x.id}">Edit</button><button class="btn sm ghost" data-t="${x.id}" data-on="${x.active}">${x.active ? 'Archive' : 'Restore'}</button></td></tr>`)}</tbody></table></div>`);
+    ${list.map((x) => h`<tr><td>${x.image_url ? h`<img src="${x.image_url}" alt="" width="44" height="44" style="object-fit:cover;border-radius:8px">` : ''}</td><td><b>${x.name}</b></td><td>${x.sort}</td><td>${x.is_catalog ? 'Built-in' : (x.active ? 'Active' : 'Archived')}</td><td class="row">${x.is_catalog ? h`<span class="small muted">Shown in Shop</span>` : h`<button class="btn sm ghost" data-e="${x.id}">Edit</button><button class="btn sm ghost" data-t="${x.id}" data-on="${x.active}">${x.active ? 'Archive' : 'Restore'}</button>`}</td></tr>`)}</tbody></table></div>`);
   const edit = (x) => {
     const m = modal(x ? 'Edit category' : 'Add category', h`<form id="cf"><label for="cn">Name</label><input id="cn" required value="${x?.name || ''}"><label for="co">Order (smaller shows first)</label><input id="co" type="number" value="${x?.sort ?? list.length + 1}"><label for="ci">Picture (optional)</label><input id="ci" type="file" accept="image/*"><p class="err" id="cm"></p><button class="btn" type="submit">Save</button></form>`);
     $('#cf', m.el).addEventListener('submit', async (e) => {

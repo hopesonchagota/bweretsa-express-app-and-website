@@ -19,7 +19,7 @@ async function renderCatalogue(ctx, catId) {
   ctx.render(h`<h1>${cat ? cat.name : 'Shop'}</h1>
   <div class="chips"><a class="chip ${catId ? '' : 'active'}" href="#/shop">All products</a>${categories.map((c) => h`<a class="chip ${c.id === catId ? 'active' : ''}" href="#/shop/c/${c.id}">${c.name}</a>`)}</div>
   <form id="sf" class="row" style="margin:8px 0 14px"><input id="q" type="search" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn navy" type="submit">Search</button></form>
-  ${!catId && categories.length ? h`<div class="grid g3" style="margin-bottom:18px">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="${c.name}" loading="lazy">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
+  ${!catId && categories.length ? h`<div class="grid g3" style="margin-bottom:18px">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="${c.name}">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
   ${list.length ? h`<div class="grid g3">${list.map(productCard)}</div>` : h`<div class="card center"><p>No products in this category yet. You can still <a href="#/cart">request an item</a> by name.</p></div>`}
   <p class="center" style="margin-top:20px"><a class="btn" href="#/cart">View my order (${cart.count()})</a></p>`);
   $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });

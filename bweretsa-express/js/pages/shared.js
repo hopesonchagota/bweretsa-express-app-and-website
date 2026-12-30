@@ -69,7 +69,7 @@ export async function loadOrderBundle(id) {
 export function productCard(p) {
   const out = p.availability === 'out';
   return h`<div class="card product">
-    <a href="#/product/${p.id}">${p.image_url ? h`<img class="pimg" src="${p.image_url}" alt="${p.name}" loading="lazy">` : h`<div class="noimg" aria-hidden="true">&#128722;</div>`}</a>
+    <a href="#/product/${p.id}">${p.image_url ? h`<img class="pimg" src="${p.image_url}" alt="${p.name}">` : h`<div class="noimg" aria-hidden="true">&#128722;</div>`}</a>
     <div class="pad"><a href="#/product/${p.id}" style="text-decoration:none"><b>${p.name}</b></a>
       <span class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' · ' + marketName(p.market) : ''}</span>
       <span><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span></span>

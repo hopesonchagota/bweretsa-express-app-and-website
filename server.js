@@ -217,7 +217,7 @@ app.use(
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
       }
-      if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) {
+      if (filePath.endsWith('sw.js') || filePath.endsWith('index.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },
