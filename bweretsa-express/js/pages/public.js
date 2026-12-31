@@ -40,17 +40,13 @@ export function bindVideo(root) {
   });
 }
 
-// ---------- pricing strategy (no fixed prices shown — halfway transport, negotiable) ----------
+// ---------- pricing note (no costs, prices, or fees shown on customer screens) ----------
 export function calculator() {
   return h`<div class="card summary" id="calc" style="border:2px solid var(--orange)">
-    <span class="pill" style="background:var(--orange);color:var(--navy);margin-bottom:8px">Basic Pricing Strategy</span>
-    <h3 style="margin-bottom:6px">Halfway transport — negotiable based on the amount of goods</h3>
-    <p style="margin:0 0 10px">We do not list fixed prices here. Our starting rule is simple: <b>half of the transport cost</b>, and we negotiate the final fee together based on how much you are ordering.</p>
-    <div class="grid g2" style="gap:8px;margin:8px 0">
-      <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px"><b>Small goods</b><br><span class="small muted">Lower fee — less to carry</span></div>
-      <div style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px"><b>A lot of goods</b><br><span class="small muted">Higher fee — heavier load</span></div>
-    </div>
-    <p class="small muted" style="margin:6px 0 0">Regular customers also earn loyalty discounts (5% to 15%) off the agreed fee. Everything is agreed directly before we buy.</p></div>`;
+    <span class="pill" style="background:var(--orange);color:var(--navy);margin-bottom:8px">Discussed in Chat</span>
+    <h3 style="margin-bottom:6px">No prices or fees listed in the app</h3>
+    <p style="margin:0 0 8px">Send your order list first — even custom items that are not on display. Once we receive it, we chat with you directly inside the app to confirm availability, delivery time, and pricing.</p>
+    <p class="small muted" style="margin:0"><b>No online payment.</b> You pay the business directly, outside the app, after everything is agreed.</p></div>`;
 }
 export function bindCalculator() {}
 
@@ -78,9 +74,9 @@ export async function home(ctx) {
       ${r && r.total > 0 ? h`<p style="margin-top:14px">${stars(r.average)} <b>${r.average}</b> from ${r.total} rating${r.total == 1 ? '' : 's'}</p>` : ''}
     </div><div class="hero-logo-card"><img src="icons/bweretsa-logo-full.jpg" alt="Bweretsa Express"></div></div></section>
   <section class="block"><h2 class="center">How it works</h2><div class="grid g3 steps" style="margin-top:22px">
-    <div class="card"><h3>Browse</h3><p>Look through our products and add what you need.</p></div>
-    <div class="card"><h3>Prepare your order</h3><p>Check the items, quantities and your delivery place.</p></div>
-    <div class="card"><h3>Place &amp; negotiate in app</h3><p>Submit your order right here. We get notified by email and reply in your order chat to confirm and agree on the halfway-transport fee.</p></div></div></section>
+    <div class="card"><h3>Browse or request</h3><p>Look through our products and tap <b>Add to order</b> — or request any custom item not on display.</p></div>
+    <div class="card"><h3>Review &amp; place order</h3><p>Open Cart, adjust quantities, enter your delivery place and date, then tap <b>Place order in the app</b>.</p></div>
+    <div class="card"><h3>Chat &amp; track by email</h3><p>We reply in your order chat to confirm and discuss pricing. You also get email updates until it is delivered.</p></div></div></section>
   <section class="block" id="videoSection">
     ${raw(adVideoBlock())}
     <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
@@ -88,8 +84,8 @@ export async function home(ctx) {
   </section>
   ${products.length ? h`<section class="block"><div class="row between"><h2>Featured products</h2><a href="#/shop">See all</a></div><div class="grid g3">${products.map(productCard)}</div></section>` : ''}
   <section class="block"><div class="grid g2"><div>${calculator()}</div>
-    <div class="card"><h3>Simple and honest</h3><p>You pay the real price of the goods, plus a negotiable service fee. Our basic pricing strategy is <b>halfway transport</b> (half of the transport cost), adjusted fairly based on the amount of goods — lower for small orders, higher for bigger loads.</p>
-    <p><b>No online payment.</b> You pay the business directly, outside the app.</p><p><a href="#/prices">How our pricing works</a></p></div></div></section>
+    <div class="card"><h3>Simple and direct</h3><p>We keep ordering simple. Pick what you need (or write a custom request), place your order in the app, and chat with us directly to finalize everything before we buy.</p>
+    <p><b>No online payment.</b> You pay the business directly, outside the app.</p><p><a href="#/how">See the full step-by-step guide</a></p></div></div></section>
   ${reviews.length ? h`<section class="block"><h2>What customers say</h2><div class="grid g3">${reviews.map((x) => h`<div class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b></div>`)}</div><p><a href="#/stories">More customer stories</a></p></section>` : ''}
   ${partners.length ? h`<section class="block"><h2>Businesses we serve</h2><p>${partners.map((p) => p.business_name).join(' · ')}</p></section>` : ''}`);
   bindVideo(ctx.view); bindCalculator(ctx.view); bindProductActions(ctx.view, products);
@@ -118,7 +114,7 @@ async function dashboard(ctx) {
   <h2>Your active orders</h2>
   ${active.length ? h`<div class="grid g3">${active.map((o) => h`<a class="card" href="#/account/orders/${o.id}" style="text-decoration:none;color:inherit"><b>${o.order_code}</b> <span class="badge st-${o.status}">${STATUS_LABEL[o.status]}</span><p class="small muted">${statusText(o)}</p></a>`)}</div>`
     : h`<div class="card"><p>You have no active orders. <a href="#/shop">Browse products</a> to start one.</p></div>`}
-  ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
+  ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
   <div class="row between" style="margin-top:18px"><h2>Featured products</h2><a href="#/shop">See all</a></div>
   <div class="grid g3">${products.map(productCard)}</div>
   <div class="card" style="margin-top:18px"><h3>Need help?</h3><p>Ask a question or report an order issue.</p><a class="btn ghost" href="#/account/messages">Chat with us</a> <a class="btn ghost" href="#/help">Help and questions</a></div>`);
@@ -129,13 +125,13 @@ async function dashboard(ctx) {
 export async function how(ctx) {
   const v = introVideo();
   ctx.render(h`<h1>How it works</h1>
-  <div class="grid g3 steps" style="margin:26px 0"><div class="card"><h3>1. Browse products</h3><p>Look through the catalogue by category, or search for what you need.</p></div>
-  <div class="card"><h3>2. Prepare your order</h3><p>Choose quantities, check your delivery place, and review everything before you send it.</p></div>
-  <div class="card"><h3>3. Place &amp; negotiate in app</h3><p>Send your order straight inside the app. The business gets an email alert, confirms your order, and chats with you inside the app to agree on the service fee. WhatsApp is only for Help or questions.</p></div></div>
-  <div class="grid g2"><div class="card"><h3>What to expect</h3><ul><li>Prices and delivery times are confirmed by the business. We do not list fixed prices before confirming with you.</li><li>There is <b>no online payment</b>. You pay the business directly, outside the app.</li><li>You can follow your order: Pending, Bought, In Transit, Delivered.</li></ul></div>
-  <div class="card"><h3>Where, when and fees</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b> and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p><b>Basic pricing: halfway transport</b> (half of the transport cost) — <b>negotiable based on the amount of goods</b>. Small goods cost less; larger loads cost more. Final price is agreed directly with you before buying.</p></div></div>
+  <div style="margin-top:12px">${raw(stickmanBlock('tutorial'))}</div>
+  <div class="grid g3 steps" style="margin:22px 0"><div class="card"><h3>1. Browse or search</h3><p>Tap <b>Shop</b> or <b>Search</b> to find what you need, then tap <b>Add to order</b> on every item.</p></div>
+  <div class="card"><h3>2. Custom order</h3><p>Need something not listed? Open <b>Cart</b>, tap <b>Request an item that is not in the catalogue</b>, type the item name, quantity, and tap <b>Add to my order</b>.</p></div>
+  <div class="card"><h3>3. Place, chat &amp; track</h3><p>Tap <b>Review order</b>, enter your delivery place and date, and tap <b>Place order in the app</b>. We reply in your order chat and send email updates until delivered.</p></div></div>
+  <div class="grid g2"><div class="card"><h3>What to expect</h3><ul><li>We do not show prices or fees in the app — everything is discussed directly in your order chat before we buy.</li><li>There is <b>no online payment</b>. You pay the business directly, outside the app.</li><li>You get <b>email updates</b> when your order is received, bought, in transit, or delivered — even when the app is closed.</li></ul></div>
+  <div class="card"><h3>Where &amp; when we shop</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b>, and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p>Follow every step inside <b>My orders</b>: <b>Pending</b> → <b>Bought</b> → <b>In Transit</b> → <b>Delivered</b>.</p></div></div>
   <div style="margin-top:18px">${raw(adVideoBlock())}</div>
-  <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
   ${v ? h`<div style="margin-top:14px">${videoBlock(v)}</div>` : ''}
   <p class="center" style="margin-top:22px">${state.session ? h`<a class="btn" href="#/shop">Browse products</a>` : h`<a class="btn" href="#/agree">Continue</a> <a class="btn ghost" href="#/login">I already have an account</a>`}</p>`);
   bindVideo(ctx.view);
@@ -153,23 +149,15 @@ export async function agree(ctx) {
 }
 
 export async function prices(ctx) {
-  ctx.render(h`<h1>How our pricing works</h1>
+  ctx.render(h`<h1>Pricing &amp; payment</h1>
   <div class="grid g2">
     <div>${calculator()}</div>
-    <div class="card"><h3>What we do</h3><p>${setting('service_notes')}</p>
+    <div class="card"><h3>How it works</h3>
+      <p>We do not list prices, costs, or service fees anywhere in the app. Simply add the items you want (or make a custom order) and send your order.</p>
+      <p>We will message you directly in your <b>order chat</b> to confirm availability, delivery time, and agree on everything before buying.</p>
       <p><b>Markets we visit:</b> Mitundu Market, Lilongwe Town, and Waka Waka Market on the way to Town.</p>
-      <p class="small muted">There are no fixed price tables on this website. The goods are paid separately at their real market price, and we agree the service fee with you directly before buying.</p>
     </div>
   </div>
-  <h2 style="margin-top:24px">How negotiation works</h2>
-  <div class="grid g3">
-    <div class="card"><h3>1. Basic rule: Halfway transport</h3><p>Every order starts with our simple baseline: <b>half of the transport cost</b>.</p></div>
-    <div class="card"><h3>2. Small goods = less</h3><p>Ordering just a few light items? We keep the fee lower and fair for you.</p></div>
-    <div class="card"><h3>3. A lot of goods = higher</h3><p>Ordering a big or heavy load? The fee is higher to match the extra effort and carrying space.</p></div>
-  </div>
-  <h2 style="margin-top:24px">Loyalty discounts</h2>
-  <div class="tablewrap"><table><thead><tr><th>Level</th><th>Completed orders in the last 90 days</th><th class="num">Discount on agreed fee</th></tr></thead><tbody>
-    ${state.levels.map((l, i) => h`<tr><td>${l.name}</td><td>${l.min_orders}${state.levels[i + 1] ? ' to ' + (state.levels[i + 1].min_orders - 1) : ' or more'}</td><td class="num">${num(l.discount_percent)}%</td></tr>`)}</tbody></table></div>
   <h2 style="margin-top:24px">How to pay</h2><div class="card"><p>${setting('payment_instructions')}</p></div>`);
 }
 
@@ -198,19 +186,21 @@ export async function partners(ctx) {
 
 export async function about(ctx) {
   ctx.render(h`<h1>About Bweretsa Express</h1><div class="grid g2"><div class="card"><p>Bweretsa Express was started by <b>Hopeson Chagota</b>, a student of Agribusiness Management at LUANAR, Bunda Campus. It saves people the time and cost of travelling to the market, and it is built on trust.</p>
-  <p class="quote"><i>${SLOGAN}</i></p><h3>Our promise</h3><p>We buy what you ask for, we tell you the true prices, and we deliver on time.</p></div>
-  <div class="card"><h3>Good to know</h3><ul><li>Markets: Mitundu Market, Lilongwe Town and Waka Waka Market.</li><li>Usual working day: Saturday.</li><li>Fees: half of the transport cost.</li><li>Payments: directly to the business, never in the app.</li><li>Chat: inside the app, so your conversations stay private.</li></ul></div></div>`);
+  <p class="quote"><i>${SLOGAN}</i></p><h3>Our promise</h3><p>We buy what you ask for, we communicate clearly in chat, and we deliver on time.</p></div>
+  <div class="card"><h3>Good to know</h3><ul><li>Markets: Mitundu Market, Lilongwe Town and Waka Waka Market.</li><li>Usual working day: Saturday.</li><li>Pricing: discussed directly with you in your order chat.</li><li>Payments: directly to the business, never in the app.</li><li>Chat: inside the app, so your conversations stay private.</li></ul></div></div>`);
 }
 
 export async function help(ctx) {
   const phone = setting('contact_phone'), email = setting('contact_email'), wa = setting('whatsapp_order_number');
   const faq = [
-    ['How do I place an order?', 'Browse the products, add what you need to your order, review it, and tap Place order in the app. We get notified by email and reply in your order chat to confirm and negotiate the service fee. WhatsApp is only for Help or general questions.'],
+    ['How do I place an order?', 'Browse the products, tap Add to order, open Cart, tap Review order, fill in your delivery place and date, and tap Place order in the app. We reply in your order chat to confirm everything.'],
+    ['How do I order something not on display (custom order)?', 'Open Cart, tap "Request an item that is not in the catalogue", type the item name, quantity, and where to buy (if you know), then tap Add to my order.'],
     ['Do I pay in the app?', 'No. The app never takes money. You pay the business directly: cash on delivery, Airtel Money or TNM Mpamba.'],
-    ['How much will it cost?', 'Our basic pricing strategy is halfway transport (half of the transport cost), and the final fee is negotiable based on the amount of goods — lower for small goods, higher for a lot of goods. You also pay the real market price of the goods separately, confirmed before buying.'],
-    ['When will my order arrive?', 'We usually go on Saturdays. The business confirms the delivery time. We do not promise a time before it is confirmed.'],
-    ['How do I follow my order?', 'Open Orders in the app. You will see Pending, Bought, In Transit or Delivered, with a short message from the business.'],
-    ['I made a mistake in my order. What now?', 'Open the order and tap Chat with us, or cancel it if it is still pending.'],
+    ['Where do I see prices or fees?', 'We do not show prices, costs, or fees inside the app. Once you send your order, we discuss everything directly with you in your order chat.'],
+    ['How will I know when my order is updated?', 'We send email updates to your account email whenever your order is received, bought, in transit, or delivered — and when we reply to your chat message — even when the app is closed.'],
+    ['When will my order arrive?', 'We usually go on Saturdays. The business confirms the delivery time in your order chat.'],
+    ['How do I follow my order?', 'Open Orders in the app. You will see Pending, Bought, In Transit or Delivered, with updates from the business.'],
+    ['I made a mistake in my order. What now?', 'Open the order and send a message in chat, or cancel it if it is still pending.'],
     ['How do I see, correct or delete my data?', 'Open Profile, then Privacy requests, and tell us what you need.'],
   ];
   ctx.render(h`<h1>Help</h1><div class="grid g2"><div>

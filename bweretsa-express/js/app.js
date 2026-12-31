@@ -83,7 +83,7 @@ function renderShell() {
     </div></header>
     ${banner ? h`<div class="banner" role="status">${banner}</div>` : ''}
     ${loggedIn && shouldPromptBanner() ? h`<div class="banner" id="notifBanner" role="region" aria-label="Enable notifications" style="background:#FFF1D6;color:#0B2545;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap">
-      <span>&#128276; Turn on pop-up notifications for orders &amp; chat messages</span>
+      <span>&#128276; Allow pop-up alerts while open (order &amp; reply emails also arrive when closed)</span>
       <button type="button" class="btn sm" id="enableNotifBannerBtn">Allow notifications</button>
       <button type="button" class="btn sm ghost" id="dismissNotifBannerBtn">Later</button>
     </div>` : ''}
@@ -288,7 +288,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('sw.js?v=20', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=21', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

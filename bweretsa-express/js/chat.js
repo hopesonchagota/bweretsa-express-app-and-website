@@ -1,5 +1,5 @@
 // Private chat inside the app (help and support). Used by customers and staff.
-import { sb, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js';
+import { sb, state, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js';
 import { setting } from './data.js';
 
 queue.register('message', async (p) => { const { error } = await sb.from('messages').insert(p); if (error) throw error; });
@@ -75,6 +75,14 @@ export async function mountChat(el, convId, { admin = false, quickReplies = null
       if (err) throw err;
       ta.value = ''; file.value = '';
       if (!msgs.some((m) => m.id === row.id)) { msgs.push(row); await renderAll(); }
+      const token = state.session?.access_token;
+      if (token) {
+        fetch('/api/notify-message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ convId, body: body || '' }),
+        }).catch(() => {});
+      }
     });
   });
   return () => { sb.removeChannel(chan); };

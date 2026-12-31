@@ -794,229 +794,744 @@ function drawAppIconTile(ctx, cx, cy, size, icon, label, active, pulse) {
 
 function drawSubtitleBar(ctx, w, h, text, label, badge) {
   ctx.save();
-  ctx.fillStyle = 'rgba(11,37,69,0.88)';
+  ctx.font = '700 11px Montserrat, sans-serif';
+  const badgeW = ctx.measureText(badge).width;
+  ctx.font = '600 12.5px Montserrat, sans-serif';
+  const labelW = ctx.measureText(label).width;
+  const pillW = Math.max(180, badgeW + labelW + 40);
+
+  ctx.fillStyle = 'rgba(11,37,69,0.92)';
   ctx.beginPath();
-  ctx.roundRect(18, 14, 240, 30, 15);
+  ctx.roundRect(18, 12, pillW, 29, 15);
   ctx.fill();
   ctx.fillStyle = C.orange;
-  ctx.font = '700 11.5px Montserrat, sans-serif';
+  ctx.font = '700 11px Montserrat, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(badge, 32, 29);
+  ctx.fillText(badge, 32, 27);
   ctx.fillStyle = C.white;
   ctx.font = '600 12.5px Montserrat, sans-serif';
-  ctx.fillText(label, 32 + ctx.measureText(badge).width + 10, 29);
+  ctx.fillText(label, 32 + badgeW + 10, 27);
 
-  ctx.fillStyle = 'rgba(11,37,69,0.9)';
+  ctx.fillStyle = 'rgba(11,37,69,0.94)';
   ctx.beginPath();
-  ctx.roundRect(22, h - 54, w - 44, 42, 12);
+  ctx.roundRect(18, h - 52, w - 36, 42, 12);
   ctx.fill();
   ctx.fillStyle = C.white;
-  ctx.font = '600 14px Montserrat, sans-serif';
+  ctx.font = '600 13.5px Montserrat, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, w / 2, h - 33, w - 72);
+  ctx.fillText(text, w / 2, h - 31, w - 64);
   ctx.restore();
 }
 
+// Preload real product thumbnails from the user's own compressed photos for the in-video app mockup
+const GUIDE_IMGS = {};
+function getGuideImg(src) {
+  if (typeof Image === 'undefined') return null;
+  if (!GUIDE_IMGS[src]) {
+    const img = new Image();
+    img.src = src;
+    GUIDE_IMGS[src] = img;
+  }
+  const el = GUIDE_IMGS[src];
+  return el && el.complete && el.naturalWidth > 0 ? el : null;
+}
+
+function drawMockImg(ctx, src, x, y, w, h, fallbackColor = '#DCEBFF', label = '') {
+  const img = getGuideImg(src);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.clip();
+  if (img) {
+    const ir = img.naturalWidth / img.naturalHeight;
+    const br = w / h;
+    let sw = img.naturalWidth;
+    let sh = img.naturalHeight;
+    let sx = 0;
+    let sy = 0;
+    if (ir > br) { sw = sh * br; sx = (img.naturalWidth - sw) / 2; }
+    else { sh = sw / br; sy = (img.naturalHeight - sh) / 2; }
+    ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  } else {
+    ctx.fillStyle = fallbackColor;
+    ctx.fillRect(x, y, w, h);
+    if (label) {
+      ctx.fillStyle = C.navy;
+      ctx.font = '700 9px Montserrat, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x + w / 2, y + h / 2);
+    }
+  }
+  ctx.restore();
+}
+
+function drawTapRing(ctx, x, y, t) {
+  const p = (t * 1.6) % 1;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255,122,0,${(1 - p) * 0.95})`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(x, y, 8 + p * 18, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = C.orange;
+  ctx.strokeStyle = C.white;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(x, y, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawRealAppHeader(ctx, scr, cartCount = 0, bellActive = false) {
+  ctx.fillStyle = C.navy;
+  ctx.fillRect(scr.sx, scr.sy, scr.sw, 34);
+  drawMockImg(ctx, 'icons/bweretsa-icon.jpg', scr.sx + 9, scr.sy + 6, 22, 22, C.orange, 'B');
+  ctx.fillStyle = C.white;
+  ctx.font = '700 11.5px Montserrat, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Bweretsa Express', scr.sx + 36, scr.sy + 17);
+
+  // Cart chip with live badge count
+  ctx.fillStyle = cartCount > 0 ? 'rgba(255,122,0,0.22)' : 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.roundRect(scr.sx + scr.sw - 80, scr.sy + 7, 38, 20, 6);
+  ctx.fill();
+  ctx.fillStyle = C.white;
+  ctx.font = '700 10px Montserrat, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🛒', scr.sx + scr.sw - 68, scr.sy + 17.5);
+  if (cartCount > 0) {
+    ctx.fillStyle = C.orange;
+    ctx.beginPath();
+    ctx.arc(scr.sx + scr.sw - 51, scr.sy + 12, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = C.navy;
+    ctx.font = '700 8.5px Montserrat, sans-serif';
+    ctx.fillText(String(cartCount), scr.sx + scr.sw - 51, scr.sy + 12.5);
+  }
+
+  // Bell & menu
+  ctx.fillStyle = bellActive ? C.orange : C.white;
+  ctx.font = '700 12px sans-serif';
+  ctx.fillText('🔔', scr.sx + scr.sw - 29, scr.sy + 17.5);
+  ctx.fillStyle = C.white;
+  ctx.fillText('☰', scr.sx + scr.sw - 12, scr.sy + 17.5);
+}
+
+function drawRealBottomTabs(ctx, scr, activeTab = 'home') {
+  const by = scr.sy + scr.sh - 34;
+  ctx.fillStyle = C.white;
+  ctx.fillRect(scr.sx, by, scr.sw, 34);
+  ctx.strokeStyle = '#DCE4EE';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(scr.sx, by);
+  ctx.lineTo(scr.sx + scr.sw, by);
+  ctx.stroke();
+
+  const tabs = [
+    ['home', '⌂', 'Home'],
+    ['search', '🔍', 'Search'],
+    ['orders', '📦', 'Orders'],
+    ['profile', '👤', 'Profile'],
+  ];
+  const tw = scr.sw / 4;
+  tabs.forEach(([k, ic, lbl], i) => {
+    const tx = scr.sx + tw * i + tw / 2;
+    const isAct = activeTab === k;
+    ctx.fillStyle = isAct ? C.orange : C.muted;
+    ctx.font = '700 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ic, tx, by + 11);
+    ctx.font = isAct ? '700 8.5px Montserrat, sans-serif' : '600 8px Montserrat, sans-serif';
+    ctx.fillStyle = isAct ? C.navy : C.muted;
+    ctx.fillText(lbl, tx, by + 25);
+  });
+}
+
 // =========================================================================
-// ARTICULATED MASCOT ANIMATION (How to Use the App)
+// STEP-BY-STEP APP GUIDE ANIMATION (Real App Screens + Custom Orders)
 // =========================================================================
 
 export const VIDEOS = {
-  // How to Use the App — matches the white-suit mascot, realistic walk & lips!
   tutorial: {
     id: 'tutorial',
-    title: 'How to Use the App (Mascot Guide)',
-    subtitle: 'White-suit mascot with smooth walking & moving lips — ready for your Chichewa script',
-    duration: 48,
+    title: 'How Bweretsa Express Works',
+    subtitle: 'Step-by-step walkthrough using the real app screens — from browsing to custom orders, chat, and email updates.',
+    duration: 63,
     scenes: [
       {
-        start: 0, end: 8, label: '1. Icons',
-        caption: 'Learn the icons: Home, Search, Shop Cart, Bell alerts, Orders, and Profile.',
-        voice: 'Welcome! Here are the main icons in Bweretsa Express: Home, Search, Cart, Bell notifications, Orders, and Profile.',
+        start: 0, end: 9, label: 'Step 1: Open & Find',
+        caption: 'Open the app, then tap "Shop" or "Search" at the bottom to find items you need.',
+        voice: 'Step one. Open Bweretsa Express, then tap Shop or Search at the bottom of the screen to find what you need.',
       },
       {
-        start: 8, end: 16, label: '2. Browse',
-        caption: 'Tap Search or Shop, choose what you need, and tap Add to order.',
-        voice: 'Step one: tap the Search or Shop icon to browse items, then tap Add to order.',
+        start: 9, end: 18, label: 'Step 2: Add Items',
+        caption: 'Tap "Add to order" on each item. Watch the orange count go up on the Cart icon.',
+        voice: 'Step two. Tap Add to order on every item you want. Watch the Cart badge count up at the top.',
       },
       {
-        start: 16, end: 24, label: '3. Cart',
-        caption: 'Tap Cart, adjust quantities (+ or -). Basic fee: halfway transport, negotiable on goods.',
-        voice: 'Step two: tap the Cart icon and adjust quantities. Our basic fee is halfway transport, negotiable based on the amount of goods.',
+        start: 18, end: 27, label: 'Step 3: Custom Order',
+        caption: 'Need something not listed? Open Cart, tap "Request an item", type it & tap "Add to my order".',
+        voice: 'Step three, custom order. If an item is not on display, open Cart, tap Request an item that is not in the catalogue, type the name and quantity, and tap Add to my order.',
       },
       {
-        start: 24, end: 33, label: '4. Order',
-        caption: 'Tap Place Order in App. We get an email alert and chat with you inside the app to agree on the fee.',
-        voice: 'Step three: tap Place Order in the App. We get notified by email and reply in your order chat to confirm and negotiate the fee. No online payment!',
+        start: 27, end: 36, label: 'Step 4: Review Cart',
+        caption: 'In Cart, change quantity with - or +, add a note if needed, then tap "Review order".',
+        voice: 'Step four. Inside Cart, adjust quantities using minus or plus, add a note if needed, and tap Review order.',
       },
       {
-        start: 33, end: 41, label: '5. Track',
-        caption: 'Open Orders to follow live steps: Pending, Bought, In Transit, Delivered!',
-        voice: 'Step four: open the Orders icon to track your delivery live: Pending, Bought, In Transit, and Delivered.',
+        start: 36, end: 45, label: 'Step 5: Place Order',
+        caption: 'Enter your delivery place & date, pick how you will pay, and tap "Place order in the app".',
+        voice: 'Step five. Enter your delivery place and preferred date, choose cash or mobile money, and tap Place order in the app.',
       },
       {
-        start: 41, end: 48, label: '6. Help',
-        caption: 'Tap Bell for alerts, Chat for help, and Profile for loyalty discounts!',
-        voice: 'Finally, tap the Bell for updates, Chat for questions, and Profile for loyalty discounts.',
+        start: 45, end: 54, label: 'Step 6: Chat with Us',
+        caption: 'Open your order chat, type a message, and tap "Send" — we confirm details & pricing here.',
+        voice: 'Step six. Open your order chat, type your message, and tap Send. We confirm everything and discuss pricing directly in chat.',
+      },
+      {
+        start: 54, end: 63, label: 'Step 7: Track & Email',
+        caption: 'Check "Orders" for live steps — you also get email alerts even when the app is closed!',
+        voice: 'Step seven. Open Orders to follow Pending, Bought, In Transit, and Delivered. You also receive email updates even when the app is closed.',
       },
     ],
     draw(ctx, w, h, t) {
-      const floorY = h * 0.82;
+      const floorY = h * 0.83;
       drawBackground(ctx, w, h, 'studio', 0);
 
-      const phoneX = 540;
-      const phoneY = 210;
-      const scr = drawPhoneFrame(ctx, phoneX, phoneY, 304, 336);
+      // Large, clear real-app phone mockup on the right side
+      const phoneX = 560;
+      const phoneY = 206;
+      const scr = drawPhoneFrame(ctx, phoneX, phoneY, 318, 306);
 
+      // Left-side step title card (floating clean above mascot)
+      const sceneIdx = Math.min(6, Math.floor(t / 9));
+      const sceneColors = [C.navy, C.orange, '#0F766E', C.navy, C.orange, '#1D4ED8', C.green];
+      ctx.save();
+      ctx.fillStyle = '#F4F7FB';
+      ctx.strokeStyle = sceneColors[sceneIdx];
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(28, 56, 336, 92, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      const titles = [
+        ['1. Find your items', 'Tap Shop or Search below'],
+        ['2. Add to your order', 'Tap the orange button'],
+        ['3. Custom order', 'Item not on display? Request it'],
+        ['4. Check your Cart', 'Adjust - / + then Review order'],
+        ['5. Place your order', 'Fill details & tap Place order'],
+        ['6. Message us in chat', 'We confirm everything in chat'],
+        ['7. Track & Email updates', 'Alerts arrive even if app is closed'],
+      ];
       ctx.fillStyle = C.navy;
-      ctx.fillRect(scr.sx, scr.sy, scr.sw, 38);
-      ctx.fillStyle = C.white;
-      ctx.font = '700 13px Montserrat, sans-serif';
+      ctx.font = '700 18px Montserrat, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('Bweretsa Express', scr.sx + 14, scr.sy + 23);
+      ctx.textBaseline = 'middle';
+      ctx.fillText(titles[sceneIdx][0], 46, 86);
+      ctx.fillStyle = C.muted;
+      ctx.font = '600 13px Montserrat, sans-serif';
+      ctx.fillText(titles[sceneIdx][1], 46, 114);
+      // Step progress dots
+      for (let i = 0; i < 7; i++) {
+        ctx.fillStyle = i < sceneIdx ? C.green : i === sceneIdx ? C.orange : '#CBD5E1';
+        ctx.beginPath();
+        ctx.arc(52 + i * 20, 136, i === sceneIdx ? 5.5 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
 
-      // Mascot walks realistically into frame on the opening seconds
-      const enter = clamp(t / 2.2);
-      const mascotX = lerp(90, 235, easeOut(enter));
+      // Mascot walks in and guides cleanly beside the real phone screen
+      const enter = clamp(t / 1.8);
+      const mascotX = lerp(95, 215, easeOut(enter));
       let pointTarget = null;
       let mood = 'happy';
 
-      if (t < 8) {
-        const idx = Math.min(5, Math.floor((t / 8) * 6));
-        [['⌂', 'Home'], ['🔍', 'Search'], ['🛒', 'Cart'], ['🔔', 'Alerts'], ['📦', 'Orders'], ['👤', 'Profile']].forEach(([ic, lbl], i) => {
-          const ix = scr.sx + 52 + (i % 3) * 90;
-          const iy = scr.sy + 102 + Math.floor(i / 3) * 96;
-          drawAppIconTile(ctx, ix, iy, 56, ic, lbl, i === idx, t);
-          if (i === idx && enter >= 0.9) pointTarget = { x: (ix - mascotX) / 1.15, y: (iy - floorY) / 1.15 };
-        });
-      } else if (t < 16) {
-        const lt = (t - 8) / 8;
-        ctx.fillStyle = C.white;
-        ctx.strokeStyle = C.orange;
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(scr.sx + 14, scr.sy + 52, scr.sw - 28, 32, 9);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = C.navy;
-        ctx.font = '600 12px Montserrat, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillText('🔍  Tomatoes, Oil, Rice...', scr.sx + 24, scr.sy + 72);
-        [['Tomatoes', 'Mitundu Market', lt > 0.25], ['Cooking oil', 'Lilongwe Town', lt > 0.55], ['Sugar', 'Mitundu Market', lt > 0.8]].forEach(([n, m, added], i) => {
-          const iy = scr.sy + 98 + i * 60;
-          ctx.fillStyle = C.white;
-          ctx.strokeStyle = added ? C.green : '#CBD5E1';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(scr.sx + 14, iy, scr.sw - 28, 50, 10);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = C.navy;
-          ctx.font = '700 12px Montserrat, sans-serif';
-          ctx.fillText(n, scr.sx + 24, iy + 22);
-          ctx.fillStyle = C.muted;
-          ctx.font = '400 10px Montserrat, sans-serif';
-          ctx.fillText(m, scr.sx + 24, iy + 38);
-          ctx.fillStyle = added ? C.green : C.orange;
-          ctx.beginPath();
-          ctx.roundRect(scr.sx + scr.sw - 90, iy + 13, 66, 24, 7);
-          ctx.fill();
-          ctx.fillStyle = added ? C.white : C.navy;
-          ctx.font = '700 10px Montserrat, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(added ? 'Added ✓' : '+ Add', scr.sx + scr.sw - 57, iy + 28);
-          ctx.textAlign = 'left';
-          if (i === Math.min(2, Math.floor(lt * 3))) pointTarget = { x: (scr.sx + scr.sw - 75 - mascotX) / 1.15, y: (iy + 25 - floorY) / 1.15 };
-        });
-      } else if (t < 24) {
-        const qty = 1 + Math.floor(((t - 16) / 8) * 3);
-        ctx.fillStyle = C.white;
-        ctx.beginPath();
-        ctx.roundRect(scr.sx + 14, scr.sy + 56, scr.sw - 28, 82, 12);
-        ctx.fill();
+      if (t < 9) {
+        // STEP 1: Real Home/Search entry screen showing Shop categories & Search bar
+        const lt = t / 9;
+        drawRealAppHeader(ctx, scr, 0);
         ctx.fillStyle = C.navy;
         ctx.font = '700 13px Montserrat, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText(`🛒 Tomatoes  [-]  ${qty}  [+]`, scr.sx + 26, scr.sy + 100);
-        ctx.fillStyle = C.yellow;
+        ctx.fillText('Shop', scr.sx + 12, scr.sy + 50);
+
+        // Search input
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = lt > 0.35 ? C.orange : '#CBD5E1';
+        ctx.lineWidth = lt > 0.35 ? 2 : 1.5;
         ctx.beginPath();
-        ctx.roundRect(scr.sx + 14, scr.sy + 154, scr.sw - 28, 68, 12);
+        ctx.roundRect(scr.sx + 12, scr.sy + 62, scr.sw - 80, 26, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 9.5px Montserrat, sans-serif';
+        ctx.fillText(lt > 0.5 ? 'Tomatoes|' : 'Search for a product', scr.sx + 20, scr.sy + 75);
+        ctx.fillStyle = C.navy;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + scr.sw - 62, scr.sy + 62, 50, 26, 7);
+        ctx.fill();
+        ctx.fillStyle = C.white;
+        ctx.textAlign = 'center';
+        ctx.fillText('Search', scr.sx + scr.sw - 37, scr.sy + 75);
+
+        // Real 2x2 category mini-cards
+        const cats = [
+          ['products/cat-agri.jpg', 'Agricultural'],
+          ['products/cat-food.jpg', 'Food items'],
+          ['products/cat-house.jpg', 'House products'],
+          ['products/cat-audio.jpg', 'Electronics'],
+        ];
+        cats.forEach(([src, name], i) => {
+          const col = i % 2;
+          const row = Math.floor(i / 2);
+          const cx = scr.sx + 12 + col * 140;
+          const cy = scr.sy + 98 + row * 64;
+          ctx.fillStyle = C.white;
+          ctx.strokeStyle = '#DCE4EE';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, 132, 56, 8);
+          ctx.fill();
+          ctx.stroke();
+          drawMockImg(ctx, src, cx + 6, cy + 6, 44, 44, '#E2E8F0', name[0]);
+          ctx.fillStyle = C.navy;
+          ctx.font = '700 9.5px Montserrat, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(name, cx + 56, cy + 29);
+        });
+
+        drawRealBottomTabs(ctx, scr, 'search');
+        const tapX = lt < 0.45 ? scr.sx + scr.sw * 0.375 : scr.sx + scr.sw - 37;
+        const tapY = lt < 0.45 ? scr.sy + scr.sh - 17 : scr.sy + 75;
+        drawTapRing(ctx, tapX, tapY, t);
+        pointTarget = { x: (tapX - mascotX) / 1.05, y: (tapY - floorY) / 1.05 };
+
+      } else if (t < 18) {
+        // STEP 2: Real product cards with owner's actual photos & Add to order button
+        const lt = (t - 9) / 9;
+        const count = lt < 0.28 ? 0 : lt < 0.58 ? 1 : lt < 0.85 ? 2 : 3;
+        drawRealAppHeader(ctx, scr, count);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 12px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('Tap "Add to order" on items', scr.sx + 12, scr.sy + 48);
+
+        const prods = [
+          ['products/tomatoes-real.jpg', 'Fresh tomatoes', 'kg · Mitundu', count >= 1],
+          ['products/cooking-oil.jpg', 'Cooking oil (2L)', 'bottle · Town', count >= 2],
+          ['products/irish-potatoes-real.jpg', 'Irish potatoes', 'kg · Mitundu', count >= 3],
+        ];
+        prods.forEach(([src, name, meta, added], i) => {
+          const iy = scr.sy + 60 + i * 56;
+          ctx.fillStyle = C.white;
+          ctx.strokeStyle = added ? C.green : '#DCE4EE';
+          ctx.lineWidth = added ? 2 : 1;
+          ctx.beginPath();
+          ctx.roundRect(scr.sx + 12, iy, scr.sw - 24, 49, 9);
+          ctx.fill();
+          ctx.stroke();
+          drawMockImg(ctx, src, scr.sx + 18, iy + 6, 37, 37, '#FEF3C7', name[0]);
+          ctx.fillStyle = C.navy;
+          ctx.font = '700 10.5px Montserrat, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(name, scr.sx + 62, iy + 18);
+          ctx.fillStyle = C.muted;
+          ctx.font = '600 8.5px Montserrat, sans-serif';
+          ctx.fillText(meta, scr.sx + 62, iy + 33);
+
+          const bx = scr.sx + scr.sw - 96;
+          const by = iy + 13;
+          ctx.fillStyle = added ? C.green : C.orange;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, 76, 23, 6);
+          ctx.fill();
+          ctx.fillStyle = added ? C.white : C.navy;
+          ctx.font = '700 8.5px Montserrat, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(added ? 'Added ✓' : 'Add to order', bx + 38, by + 11.5);
+        });
+        drawRealBottomTabs(ctx, scr, 'home');
+        const activeIdx = Math.min(2, Math.floor(lt * 3));
+        const tx = scr.sx + scr.sw - 58;
+        const ty = scr.sy + 85 + activeIdx * 56;
+        drawTapRing(ctx, tx, ty, t);
+        pointTarget = { x: (tx - mascotX) / 1.05, y: (ty - floorY) / 1.05 };
+        if (count === 3) mood = 'excited';
+
+      } else if (t < 27) {
+        // STEP 3: Custom order — Request an item that is NOT on display!
+        const lt = (t - 18) / 9;
+        drawRealAppHeader(ctx, scr, lt > 0.72 ? 4 : 3);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 12px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('My order · Custom request', scr.sx + 12, scr.sy + 48);
+
+        // Expandable custom item card (mirrors real app Cart screen)
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = C.orange;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 58, scr.sw - 24, 134, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 9.5px Montserrat, sans-serif';
+        ctx.fillText('▾ Request an item not in the catalogue', scr.sx + 20, scr.sy + 74);
+
+        const typedName = 'Green maize'.slice(0, Math.floor(clamp((lt - 0.1) / 0.35) * 11));
+        const fields = [
+          ['Item name', typedName || 'Type any item...', scr.sx + 20, scr.sy + 88, 178],
+          ['Qty', lt > 0.45 ? '2 kg' : '1', scr.sx + 206, scr.sy + 88, 66],
+        ];
+        fields.forEach(([lbl, val, fx, fy, fw]) => {
+          ctx.fillStyle = C.muted;
+          ctx.font = '600 8px Montserrat, sans-serif';
+          ctx.fillText(lbl, fx, fy + 4);
+          ctx.fillStyle = '#F8FAFC';
+          ctx.strokeStyle = '#CBD5E1';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(fx, fy + 10, fw, 23, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = C.navy;
+          ctx.font = '600 9.5px Montserrat, sans-serif';
+          ctx.fillText(val, fx + 7, fy + 22);
+        });
+
+        // Where to buy
+        ctx.fillStyle = C.muted;
+        ctx.font = '600 8px Montserrat, sans-serif';
+        ctx.fillText('Where to buy', scr.sx + 20, scr.sy + 128);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 20, scr.sy + 134, scr.sw - 40, 22, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = C.navy;
+        ctx.font = '600 9px Montserrat, sans-serif';
+        ctx.fillText(lt > 0.55 ? 'Mitundu Market' : 'Not sure', scr.sx + 27, scr.sy + 145);
+
+        // Add custom item button
+        ctx.fillStyle = lt > 0.72 ? C.green : C.navy;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 20, scr.sy + 162, scr.sw - 40, 23, 6);
+        ctx.fill();
+        ctx.fillStyle = C.white;
+        ctx.font = '700 9.5px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(lt > 0.72 ? '✓ Added to your order!' : 'Add to my order', phoneX, scr.sy + 173.5);
+
+        if (lt > 0.72) {
+          ctx.fillStyle = '#ECFDF5';
+          ctx.strokeStyle = C.green;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(scr.sx + 12, scr.sy + 199, scr.sw - 24, 28, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = C.navy;
+          ctx.textAlign = 'left';
+          ctx.font = '700 9.5px Montserrat, sans-serif';
+          ctx.fillText('Green maize · 2 kg (Custom request)', scr.sx + 22, scr.sy + 213);
+          mood = 'excited';
+        }
+        drawRealBottomTabs(ctx, scr, 'home');
+        const tx = phoneX;
+        const ty = scr.sy + 173;
+        drawTapRing(ctx, tx, ty, t);
+        pointTarget = { x: (tx - mascotX) / 1.05, y: (ty - floorY) / 1.05 };
+
+      } else if (t < 36) {
+        // STEP 4: Review Cart — adjust quantities (- / +), add note, tap Review order
+        const lt = (t - 27) / 9;
+        const qty = lt < 0.35 ? 1 : lt < 0.6 ? 2 : 3;
+        drawRealAppHeader(ctx, scr, 4);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 12px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('My order (Cart)', scr.sx + 12, scr.sy + 48);
+
+        // Cart row with - / + and note
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = '#DCE4EE';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 60, scr.sw - 24, 72, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 10.5px Montserrat, sans-serif';
+        ctx.fillText('Fresh tomatoes', scr.sx + 22, scr.sy + 76);
+        ctx.fillStyle = C.muted;
+        ctx.font = '600 8.5px Montserrat, sans-serif';
+        ctx.fillText('kg · Mitundu Market', scr.sx + 22, scr.sy + 90);
+        // Note input
+        ctx.fillStyle = '#F8FAFC';
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 22, scr.sy + 100, 165, 22, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = C.navy;
+        ctx.font = '600 8.5px Montserrat, sans-serif';
+        ctx.fillText('Note: Firm ripe ones', scr.sx + 28, scr.sy + 111);
+
+        // Qty buttons
+        const qx = scr.sx + scr.sw - 96;
+        ctx.fillStyle = '#E2E8F0';
+        ctx.beginPath();
+        ctx.roundRect(qx, scr.sy + 72, 22, 22, 5);
+        ctx.roundRect(qx + 52, scr.sy + 72, 22, 22, 5);
         ctx.fill();
         ctx.fillStyle = C.navy;
         ctx.font = '700 12px Montserrat, sans-serif';
-        ctx.fillText('Basic: Halfway transport', scr.sx + 24, scr.sy + 180);
-        ctx.font = '400 10px Montserrat, sans-serif';
-        ctx.fillStyle = C.muted;
-        ctx.fillText('Negotiable: small = less, lots = higher.', scr.sx + 24, scr.sy + 202);
-        ctx.fillStyle = C.orange;
-        ctx.beginPath();
-        ctx.roundRect(scr.sx + 14, scr.sy + 238, scr.sw - 28, 38, 10);
-        ctx.fill();
-        ctx.fillStyle = C.navy;
-        ctx.font = '700 12.5px Montserrat, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Review order →', phoneX, scr.sy + 261);
-        pointTarget = { x: (scr.sx + 185 - mascotX) / 1.15, y: (scr.sy + 258 - floorY) / 1.15 };
-      } else if (t < 33) {
-        const lt = (t - 24) / 9;
+        ctx.fillText('-', qx + 11, scr.sy + 83.5);
+        ctx.fillText(String(qty), qx + 37, scr.sy + 83.5);
+        ctx.fillText('+', qx + 63, scr.sy + 83.5);
+
+        // Second item preview
         ctx.fillStyle = C.white;
+        ctx.strokeStyle = '#DCE4EE';
         ctx.beginPath();
-        ctx.roundRect(scr.sx + 14, scr.sy + 52, scr.sw - 28, 130, 12);
+        ctx.roundRect(scr.sx + 12, scr.sy + 139, scr.sw - 24, 34, 8);
         ctx.fill();
+        ctx.stroke();
         ctx.fillStyle = C.navy;
-        ctx.font = '700 12.5px Montserrat, sans-serif';
+        ctx.font = '700 9.5px Montserrat, sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('Delivery: Bunda Hostel', scr.sx + 26, scr.sy + 80);
-        ctx.fillText('Day: Saturday trip', scr.sx + 26, scr.sy + 105);
-        ctx.fillStyle = C.green;
-        ctx.fillText('Email alert & in-app chat', scr.sx + 26, scr.sy + 132);
-        ctx.fillStyle = C.muted;
-        ctx.font = '400 10px Montserrat, sans-serif';
-        ctx.fillText('Negotiate fee & confirm in app', scr.sx + 26, scr.sy + 158);
+        ctx.fillText('Green maize (Custom request) · 2 kg', scr.sx + 22, scr.sy + 156);
+
+        // Buttons: Add more items + Review order
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = C.navy;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 184, 126, 30, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 9.5px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Add more items', scr.sx + 75, scr.sy + 199);
+
         ctx.fillStyle = C.orange;
         ctx.beginPath();
-        ctx.roundRect(scr.sx + 22, scr.sy + 202, scr.sw - 44, 42, 12);
+        ctx.roundRect(scr.sx + 148, scr.sy + 184, 138, 30, 8);
         ctx.fill();
         ctx.fillStyle = C.navy;
-        ctx.font = '700 12.5px Montserrat, sans-serif';
+        ctx.fillText('Review order →', scr.sx + 217, scr.sy + 199);
+
+        drawRealBottomTabs(ctx, scr, 'home');
+        const tx = lt < 0.6 ? qx + 63 : scr.sx + 217;
+        const ty = lt < 0.6 ? scr.sy + 83 : scr.sy + 199;
+        drawTapRing(ctx, tx, ty, t);
+        pointTarget = { x: (tx - mascotX) / 1.05, y: (ty - floorY) / 1.05 };
+
+      } else if (t < 45) {
+        // STEP 5: Review & Place Order (NO costs/fees shown!)
+        const lt = (t - 36) / 9;
+        drawRealAppHeader(ctx, scr, 4);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 12px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('Review your order', scr.sx + 12, scr.sy + 48);
+
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = '#DCE4EE';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 58, scr.sw - 24, 118, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        const lines = [
+          ['Delivery place', 'Bunda Hostel Block C'],
+          ['Preferred date', 'Saturday'],
+          ['How you pay', 'Cash / Airtel Money / Mpamba'],
+          ['Prices & fees', 'Discussed in chat (no online pay)'],
+        ];
+        lines.forEach(([k, v], i) => {
+          const ly = scr.sy + 76 + i * 26;
+          ctx.fillStyle = C.muted;
+          ctx.font = '600 8.5px Montserrat, sans-serif';
+          ctx.fillText(k, scr.sx + 22, ly);
+          ctx.fillStyle = i === 3 ? C.green : C.navy;
+          ctx.font = '700 9.5px Montserrat, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(v, scr.sx + scr.sw - 22, ly);
+          ctx.textAlign = 'left';
+        });
+
+        // Big orange Place Order button
+        const sent = lt > 0.58;
+        ctx.fillStyle = sent ? C.green : C.orange;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 186, scr.sw - 24, 34, 9);
+        ctx.fill();
+        ctx.fillStyle = sent ? C.white : C.navy;
+        ctx.font = '700 11px Montserrat, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(lt > 0.55 ? '✓ Sent! Chat in App!' : 'Place Order in App', phoneX, scr.sy + 227);
-        pointTarget = { x: (phoneX - 40 - mascotX) / 1.15, y: (scr.sy + 223 - floorY) / 1.15 };
-        if (lt > 0.55) mood = 'excited';
-      } else if (t < 41) {
-        const lt = (t - 33) / 8;
-        const step = Math.min(3, Math.floor(lt * 4));
-        ['Pending', 'Bought', 'In Transit', 'Delivered'].forEach((n, i) => {
-          const sy = scr.sy + 100 + i * 48;
-          ctx.fillStyle = i < step ? C.green : i === step ? C.orange : '#D5DAE3';
+        ctx.fillText(sent ? '✓ Order sent in the app!' : 'Place order in the app', phoneX, scr.sy + 203);
+
+        drawRealBottomTabs(ctx, scr, 'orders');
+        drawTapRing(ctx, phoneX, scr.sy + 203, t);
+        pointTarget = { x: (phoneX - mascotX) / 1.05, y: (scr.sy + 203 - floorY) / 1.05 };
+        if (sent) mood = 'excited';
+
+      } else if (t < 54) {
+        // STEP 6: Send a message in Order Chat (no fees/MWK)
+        const lt = (t - 45) / 9;
+        drawRealAppHeader(ctx, scr, 0);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 11.5px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('Chat about this order', scr.sx + 12, scr.sy + 48);
+
+        // Chat box
+        ctx.fillStyle = '#F1F5F9';
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 58, scr.sw - 24, 126, 9);
+        ctx.fill();
+
+        // Customer bubble
+        ctx.fillStyle = C.orange;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 92, scr.sy + 68, 186, 36, 10);
+        ctx.fill();
+        ctx.fillStyle = C.navy;
+        ctx.font = '600 9.2px Montserrat, sans-serif';
+        ctx.fillText('Hi! Please confirm my order', scr.sx + 102, scr.sy + 82);
+        ctx.fillText('and the green maize request.', scr.sx + 102, scr.sy + 95);
+
+        // Business reply bubble
+        if (lt > 0.35) {
+          ctx.fillStyle = C.white;
+          ctx.strokeStyle = '#DCE4EE';
+          ctx.lineWidth = 1;
           ctx.beginPath();
-          ctx.arc(scr.sx + 46, sy, 14, 0, Math.PI * 2);
+          ctx.roundRect(scr.sx + 20, scr.sy + 114, 198, 42, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = C.navy;
+          ctx.font = '700 8.5px Montserrat, sans-serif';
+          ctx.fillText('Bweretsa Express', scr.sx + 30, scr.sy + 126);
+          ctx.font = '600 9px Montserrat, sans-serif';
+          ctx.fillText('Received! Everything is available.', scr.sx + 30, scr.sy + 139);
+          ctx.fillText('Delivery confirmed for Saturday!', scr.sx + 30, scr.sy + 150);
+          mood = 'excited';
+        }
+
+        // Chat input bar + Send button
+        ctx.fillStyle = C.white;
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, scr.sy + 191, scr.sw - 78, 28, 7);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#64748B';
+        ctx.font = '600 9px Montserrat, sans-serif';
+        ctx.fillText('📷  Type a message...', scr.sx + 20, scr.sy + 205);
+
+        ctx.fillStyle = C.orange;
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + scr.sw - 60, scr.sy + 191, 48, 28, 7);
+        ctx.fill();
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 9.5px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Send', scr.sx + scr.sw - 36, scr.sy + 205);
+
+        drawRealBottomTabs(ctx, scr, 'orders');
+        drawTapRing(ctx, scr.sx + scr.sw - 36, scr.sy + 205, t);
+        pointTarget = { x: (scr.sx + scr.sw - 36 - mascotX) / 1.05, y: (scr.sy + 205 - floorY) / 1.05 };
+
+      } else {
+        // STEP 7: Track Order + Email notification pop-down (works even when app is closed!)
+        const lt = (t - 54) / 9;
+        const step = Math.min(3, Math.floor(lt * 4));
+        drawRealAppHeader(ctx, scr, 0, true);
+        ctx.fillStyle = C.navy;
+        ctx.font = '700 11.5px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('My orders · Live status', scr.sx + 12, scr.sy + 48);
+
+        // Progress steps
+        ['Pending', 'Bought', 'In Transit', 'Delivered'].forEach((n, i) => {
+          const sx = scr.sx + 44 + i * 70;
+          const sy = scr.sy + 82;
+          if (i < 3) {
+            ctx.strokeStyle = i < step ? C.green : '#CBD5E1';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(sx + 12, sy);
+            ctx.lineTo(sx + 58, sy);
+            ctx.stroke();
+          }
+          ctx.fillStyle = i < step ? C.green : i === step ? C.orange : '#E2E8F0';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 12, 0, Math.PI * 2);
           ctx.fill();
           ctx.fillStyle = i < step ? C.white : C.navy;
-          ctx.font = '700 12px Montserrat, sans-serif';
+          ctx.font = '700 9.5px Montserrat, sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(i < step ? '✓' : String(i + 1), scr.sx + 46, sy + 4);
-          ctx.textAlign = 'left';
+          ctx.fillText(i < step ? '✓' : String(i + 1), sx, sy + 1);
           ctx.fillStyle = i <= step ? C.navy : C.muted;
-          ctx.font = i === step ? '700 13.5px Montserrat, sans-serif' : '600 12.5px Montserrat, sans-serif';
-          ctx.fillText(n, scr.sx + 74, sy + 5);
+          ctx.font = i === step ? '700 8.5px Montserrat, sans-serif' : '600 8px Montserrat, sans-serif';
+          ctx.fillText(n, sx, sy + 22);
         });
-        pointTarget = { x: (scr.sx + 66 - mascotX) / 1.15, y: (scr.sy + 100 + step * 48 - floorY) / 1.15 };
-        if (step === 3) mood = 'excited';
-      } else {
-        const lt = (t - 41) / 7;
-        drawAppIconTile(ctx, phoneX - 72, scr.sy + 108, 60, '🔔', 'Alerts', lt < 0.35, t);
-        drawAppIconTile(ctx, phoneX + 72, scr.sy + 108, 60, '💬', 'Chat', lt >= 0.35 && lt < 0.7, t);
-        drawAppIconTile(ctx, phoneX, scr.sy + 210, 60, '👤', 'Loyalty', lt >= 0.7, t);
-        mood = 'excited';
+
+        // Incoming Email Notification card!
+        const mailMsgs = [
+          'Order received! We will chat soon.',
+          'Items bought at Mitundu Market!',
+          'In Transit: your order is on the way!',
+          'Delivered! Thank you for ordering.',
+        ];
+        const cardSlide = easeOut(clamp((lt - 0.1) / 0.25));
+        const ey = lerp(scr.sy + 138, scr.sy + 126, cardSlide);
+        ctx.fillStyle = '#0B2545';
+        ctx.beginPath();
+        ctx.roundRect(scr.sx + 12, ey, scr.sw - 24, 68, 10);
+        ctx.fill();
+        ctx.fillStyle = C.orange;
+        ctx.font = '700 9px Montserrat, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('✉ EMAIL UPDATE (even when app is closed)', scr.sx + 22, ey + 18);
+        ctx.fillStyle = C.white;
+        ctx.font = '700 10.5px Montserrat, sans-serif';
+        ctx.fillText('Bweretsa Express', scr.sx + 22, ey + 36);
+        ctx.font = '600 9.5px Montserrat, sans-serif';
+        ctx.fillStyle = '#E2E8F0';
+        ctx.fillText(mailMsgs[step], scr.sx + 22, ey + 53);
+
+        ctx.fillStyle = C.muted;
+        ctx.font = '600 8.5px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Check your Inbox or Spam for order emails', phoneX, scr.sy + 212);
+
+        drawRealBottomTabs(ctx, scr, 'orders');
+        if (step >= 2) mood = 'excited';
       }
 
       drawMascot(ctx, {
         x: mascotX,
         y: floorY,
-        scale: 1.15,
+        scale: 1.05,
         facing: 1,
         time: t,
         walkSpeed: enter < 0.98 ? 0.9 : 0,
@@ -1025,9 +1540,9 @@ export const VIDEOS = {
         role: 'runner',
         speaking: true,
         speechSeed: 0.9,
-        rightHandTarget: t > 41 && (t - 41) > 3.5 ? null : pointTarget,
-        waveRight: t > 41 && (t - 41) > 3.5 ? 1 : 0,
-        waveLeft: t > 41 && (t - 41) > 3.5 ? 0.6 : 0,
+        rightHandTarget: t > 58 ? null : pointTarget,
+        waveRight: t > 58 ? 1 : 0,
+        waveLeft: t > 58 ? 0.6 : 0,
       });
     },
   },
@@ -1053,13 +1568,13 @@ export function adVideoBlock() {
 }
 
 /**
- * Returns HTML markup for an articulated mascot animation player.
+ * Returns HTML markup for the step-by-step How It Works animated guide player.
  */
 export function stickmanBlock(videoId, { heading = true } = {}) {
   const v = VIDEOS[videoId];
   if (!v) return '';
   return `<div class="card stickman-card" data-stickman-id="${videoId}" ${heading ? '' : 'style="border:0;padding:0"'}>
-    ${heading ? `<div class="row between" style="margin-bottom:6px"><h2 style="margin:0">${v.title}</h2><span class="pill">Moving Limbs &amp; Lips</span></div>` : ''}
+    ${heading ? `<div class="row between" style="margin-bottom:6px"><h2 style="margin:0">${v.title}</h2><span class="pill">Step-by-Step Guide</span></div>` : ''}
     <p class="small muted" style="margin:0 0 10px">${v.subtitle}</p>
     <div class="stickman-stage">
       <canvas width="860" height="430" aria-label="${v.title}"></canvas>
@@ -1075,7 +1590,7 @@ export function stickmanBlock(videoId, { heading = true } = {}) {
     <div class="chips" style="margin-top:8px">
       ${v.scenes.map((s, i) => `<button type="button" class="chip" data-sm-jump="${s.start}" data-sm-idx="${i}">${s.label}</button>`).join('')}
     </div>
-    <details class="transcript"><summary>Read the words / script cues</summary><ol class="small" style="padding-left:18px">${v.scenes.map((s) => `<li><b>${s.label}:</b> ${s.caption}</li>`).join('')}</ol></details>
+    <details class="transcript"><summary>Read all 7 steps</summary><ol class="small" style="padding-left:18px">${v.scenes.map((s) => `<li><b>${s.label}:</b> ${s.caption}</li>`).join('')}</ol></details>
   </div>`;
 }
 
@@ -1205,6 +1720,11 @@ export function bindStickmanPlayers(root) {
 
     t = 0.01;
     renderFrame();
+    ['icons/bweretsa-icon.jpg', 'products/cat-agri.jpg', 'products/cat-food.jpg', 'products/cat-house.jpg', 'products/cat-audio.jpg', 'products/tomatoes-real.jpg', 'products/cooking-oil.jpg', 'products/irish-potatoes-real.jpg'].forEach((src) => {
+      const img = new Image();
+      img.onload = () => { if (!playing) renderFrame(); };
+      img.src = src;
+    });
     cleanups.push(() => { cancelAnimationFrame(raf); stopSpeech(); });
   });
 

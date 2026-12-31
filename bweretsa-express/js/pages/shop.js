@@ -41,7 +41,7 @@ export async function product(ctx) {
     <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat ? h`<span class="pill">${cat.name}</span>` : ''}</p>
     <p>${p.description || ''}</p>
     <p class="small muted">${p.unit ? 'Sold by: ' + p.unit : ''}${p.market ? ' · Bought at: ' + marketName(p.market) : ''}</p>
-    <p class="small muted"><b>Pricing:</b> Halfway transport, negotiable based on the amount of goods. Final price and fee are agreed directly before buying.</p>
+    <p class="small muted"><b>Price &amp; delivery:</b> Discussed directly in your order chat after you add your items.</p>
     <label for="qty">Quantity${p.unit ? ' (' + p.unit + ')' : ''}</label>
     <div class="qty"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input id="qty" type="number" min="0.5" step="0.5" value="1"><button type="button" data-d="1" aria-label="More">+</button></div>
     <p style="margin-top:14px"><button class="btn block" id="add" ${out ? 'disabled' : ''}>${out ? 'Out of stock' : 'Add to order'}</button></p></div></div>
@@ -145,17 +145,13 @@ export async function review(ctx) {
   if (!items.length) { go('/cart'); return; }
   const c = state.customer;
   const markets = [...new Set(items.map((i) => i.market).filter(Boolean))];
-  const { data: loy } = await sb.rpc('my_loyalty');
-  const disc = loy ? Number(loy.discount) : 0;
   const collection = flag('collection_enabled');
   ctx.render(h`<h1>Review your order</h1>
   <div class="grid g2"><div>
     <div class="card"><h3>Items</h3>${items.map((i) => h`<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${i.name}${i.note ? h` <span class="small muted">(${i.note})</span>` : ''}</span><b>${num(i.qty)} ${i.unit}</b></div>`)}<p><a href="#/cart">Change items</a></p></div>
     <div class="summary" style="margin-top:14px;border:2px solid var(--orange)">
-      <b>Service fee: Halfway transport (negotiable)</b>
-      <br><span class="small">Our basic strategy is <b>half of the transport cost</b>, negotiated based on the amount of goods — less for small goods, higher for a lot of goods.</span>
-      ${disc ? h`<br><span class="small">Your <b>${disc}% loyalty discount</b> will apply to the agreed fee.</span>` : ''}
-      <br><span class="small">We confirm the final fee and the real cost of the goods directly with you before buying. Goods are paid separately.</span>
+      <b>Pricing is discussed in chat</b>
+      <br><span class="small">We do not display prices, costs, or fees in the app. After you place your order, we will reply in your order chat to confirm availability, delivery, and pricing directly with you.</span>
     </div>
   </div>
   <form class="card" id="f"><h3>Your details</h3>
@@ -166,7 +162,7 @@ export async function review(ctx) {
     <div><label for="pm">How you plan to pay</label><select id="pm">${Object.entries(PAY_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).joinRaw()}</select></div></div>
     <label class="check"><input type="checkbox" id="ur"> This order is urgent</label>
     <label for="nt">Note for the business (optional)</label><textarea id="nt"></textarea>
-    <div class="notice" style="margin-top:12px">Your order stays <b>inside the app</b>. No online payment and no WhatsApp redirect needed — the business is notified right away and will reply in your <b>order chat</b> inside the app to confirm the order and agree on the service fee.</div>
+    <div class="notice" style="margin-top:12px">Your order stays <b>inside the app</b>. No online payment — we will send you an <b>email confirmation</b> and reply inside your <b>order chat</b> to confirm everything.</div>
     <p class="err" id="msg" role="alert"></p>
     <button class="btn block" type="submit" style="margin-top:10px">Place order in the app</button></form></div>`);
   $('#f', ctx.view).addEventListener('submit', async (e) => {
@@ -206,7 +202,7 @@ export async function sent(ctx) {
   const { data: it } = await sb.from('order_items').select('*').eq('order_id', ctx.params.id).order('created_at');
   ctx.render(h`<div class="narrow center"><div class="card"><div style="font-size:3rem">&#9989;</div><h1>Order sent in the app!</h1>
   <p>Order <b>${o.order_code}</b></p><p><span class="badge st-new">Pending</span></p>
-  <p>Your order has been received inside the app and Bweretsa Express has been notified. We will reply right inside your <b>order chat</b> to confirm your order and negotiate the service fee (halfway transport, based on your goods).</p>
+  <p>Your order has been received and we have been notified. We will reply right inside your <b>order chat</b> to confirm your items, delivery, and discuss pricing. You will also get email updates when your order moves forward.</p>
   <div style="text-align:left;margin:14px 0">${itemsTable(it || [])}</div>
   <div class="row" style="justify-content:center;margin-top:14px">
     <a class="btn" href="#/account/orders/${o.id}">Open order chat &amp; track</a>

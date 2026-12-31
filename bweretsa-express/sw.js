@@ -1,6 +1,6 @@
 // Service worker: keeps the app files on the phone so the app opens offline.
 // Change CACHE to a new number (bx-v2, bx-v3...) every time you upload new app files.
-const CACHE = 'bx-v20';
+const CACHE = 'bx-v21';
 const ASSETS = ['./', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
   'icons/bweretsa-icon.jpg', 'icons/bweretsa-logo-full.jpg',
   'js/app.js', 'js/lib.js', 'js/data.js', 'js/pricing.js', 'js/config.js', 'js/chat.js', 'js/stickman.js', 'js/notify.js', 'js/catalog.js',

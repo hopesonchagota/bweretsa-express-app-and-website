@@ -1,7 +1,7 @@
 // Signed-in customer pages: orders, tracking, notifications, messages, profile.
-import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, fmtDateTime, toast, guard, confirmBox, cart, STATUS_LABEL, PAY_LABEL, statusBadge, ROLE_LABEL } from '../lib.js';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, fmtDateTime, toast, guard, confirmBox, cart, STATUS_LABEL, PAY_LABEL, statusBadge, ROLE_LABEL } from '../lib.js';
 import { setting, flag, introVideo } from '../data.js';
-import { stars, itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar, statusText } from './shared.js';
+import { stars, itemsTable, customerOrderInfo, timeline, loadOrderBundle, trackBar, statusText } from './shared.js';
 import { videoBlock, bindVideo, friendly } from './public.js';
 import { orderMessage } from './shop.js';
 import { mountChat } from '../chat.js';
@@ -21,7 +21,7 @@ export async function watch(ctx) {
     state.customer.welcome_video_seen = true;
   };
   ctx.render(h`<div class="narrow"><h1>Welcome, ${(state.customer.name || '').split(' ')[0]}!</h1>
-  <p>Watch these short animated videos to see what Bweretsa Express does and how every icon works. Then browse our products.</p>
+  <p>Watch this short step-by-step guide to see how to browse, add items, make a custom order, chat, and track your delivery.</p>
   ${raw(adVideoBlock())}
   <div style="margin-top:14px">${raw(stickmanBlock('tutorial'))}</div>
   ${v ? h`<div style="margin-top:14px">${videoBlock(v, { heading: false })}</div>` : ''}
@@ -64,17 +64,17 @@ export async function orderDetail(ctx) {
   <div class="row between"><h1 style="margin:0">${o.order_code}</h1>${statusBadge(o.status)}</div>
   <p class="muted">Placed ${fmtDateTime(o.created_at)} &middot; ${o.collection_type === 'collection' ? 'Collection' : 'Delivery'}: ${o.delivery_place} on ${fmtDate(o.delivery_date)}${o.urgent ? ' (urgent)' : ''}</p>
   <div class="card">${trackBar(o.status)}<p><b>${statusText(o)}</b></p>
-    <p class="small muted">Message us in the order chat below to negotiate the service fee (halfway transport) or update your order.</p>
+    <p class="small muted">Message us in the order chat below to confirm your items, delivery details, and discuss pricing.</p>
   </div>
   <div class="grid g2" style="margin-top:14px"><div><h3>Items</h3>${itemsTable(b.items)}${o.notes ? h`<p class="small"><b>Your note:</b> ${o.notes}</p>` : ''}</div>
-    <div><h3>Cost</h3>${feeBreakdown(o)}${payInfo(o, b.payments)}</div></div>
+    <div><h3>Payment &amp; chat</h3>${customerOrderInfo(o, b.payments)}</div></div>
   <div class="card" style="margin-top:14px"><h3>Updates from the business</h3>${timeline(b.history)}</div>
   <div class="row" style="margin:14px 0">${canCancel ? h`<button class="btn danger sm" id="cancel">Cancel this order</button>` : ''}<button class="btn ghost sm" id="again">Order these items again</button></div>
   ${canRate ? h`<div class="card"><h3>Rate this order</h3><form id="rf"><div class="row" id="starpick">${[1, 2, 3, 4, 5].map((n) => h`<label class="check" style="margin:0"><input type="radio" name="r" value="${n}" ${n === 5 ? 'checked' : ''}>${n}&#9733;</label>`)}</div>
     <label for="rc">Comment (optional)</label><textarea id="rc"></textarea>
     <label class="check"><input type="checkbox" id="rp"> You may show my first name and comment on the website.</label><button class="btn" type="submit">Send my rating</button></form></div>`
     : b.feedback ? h`<div class="card"><h3>Your rating</h3><p>${stars(b.feedback.rating)} ${b.feedback.comment || ''}</p><p class="small muted">${b.feedback.approved ? 'Shown on the website.' : 'Thank you. Ratings appear on the website only after the business approves them.'}</p></div>` : ''}
-  <h3 style="margin-top:18px" id="chat-heading">Chat &amp; negotiate fee for this order</h3><p class="small muted">Send messages directly to Bweretsa Express inside the app — agree on the halfway-transport fee, ask about items, or report an issue.</p><div id="chat"></div>`);
+  <h3 style="margin-top:18px" id="chat-heading">Chat about this order</h3><p class="small muted">Send messages directly to Bweretsa Express inside the app — we will confirm availability, delivery, and discuss pricing here.</p><div id="chat"></div>`);
   if (b.conv) { const stop = await mountChat($('#chat', ctx.view), b.conv.id); ctx.onLeave(stop); }
   $('#again')?.addEventListener('click', (e) => guard(e.target, () => reorder(o.id)));
   $('#cancel')?.addEventListener('click', async () => {
@@ -125,7 +125,7 @@ export async function profile(ctx) {
   ctx.render(h`<h1>My profile</h1>
   <div class="grid g2"><div class="card"><h3>${c.name}</h3><p class="small muted">Customer ID ${c.customer_code}</p>
     <p>Email: ${c.email}<br>Phone: ${c.phone || 'not set'}<br>Delivery area: ${c.default_delivery_place || 'not set'}<br>Account: ${c.account_status === 'active' ? 'Active' : 'Disabled'}${state.isStaff ? ` · Role: ${ROLE_LABEL[state.role]}` : ''}</p>
-    ${l ? h`<p>Loyalty level: <b>${l.level}</b>${l.discount ? ` (${l.discount}% off the service fee)` : ''}${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
+    ${l ? h`<p>Loyalty level: <b>${l.level}</b>${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
     <a class="btn" href="#/account/profile/edit">Edit profile</a></div>
   <div class="card"><h3>Menu</h3><div class="grid" style="gap:6px"><a href="#/account/orders">My orders</a><a href="#/account/notifications">Notifications</a><a href="#/account/messages">Chat with us</a>
     <a href="#/help">Help and questions</a><a href="#/terms">Terms of use</a><a href="#/privacy">Privacy notice</a>${state.isStaff ? h`<a href="#/admin">Staff area</a>` : ''}

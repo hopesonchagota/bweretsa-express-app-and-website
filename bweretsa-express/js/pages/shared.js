@@ -29,10 +29,10 @@ export function feeBreakdown(o) {
 /** What the customer should read about the order status */
 export function statusText(o) {
   if (o.status === 'new') return o.whatsapp_received
-    ? 'Pending: your order has been received. Chat with us below to confirm your service fee.'
+    ? 'Pending: your order has been received. Chat with us below to confirm your order.'
     : 'Pending: order placed in the app. Waiting for Bweretsa Express to confirm and chat with you.';
   return { confirmed: 'Confirmed.', bought: 'Bought: your items have been bought.', on_the_way: 'In Transit: your order is on its way.',
-    delivered: 'Delivered.', paid: 'Delivered and paid. Thank you.', cancelled: 'Cancelled.' }[o.status] || STATUS_LABEL[o.status];
+    delivered: 'Delivered.', paid: 'Delivered and completed. Thank you.', cancelled: 'Cancelled.' }[o.status] || STATUS_LABEL[o.status];
 }
 
 export function trackBar(status) {
@@ -49,6 +49,17 @@ export function payInfo(o, payments = []) {
   const paid = payments[0];
   return h`<p class="small">How you plan to pay: <b>${PAY_LABEL[o.payment_method] || o.payment_method}</b>. Payment is made to the business directly, outside the app.</p>
     ${paid ? h`<p class="ok">Payment recorded: ${mwk(paid.amount_received)} by ${PAY_LABEL[paid.method]} on ${fmtDate(paid.received_at)}.</p>` : h`<p class="small muted">No payment has been recorded yet.</p>`}`;
+}
+
+/** Customer-only summary with ZERO prices, costs, fees, or payment amounts. */
+export function customerOrderInfo(o, payments = []) {
+  const paid = payments[0];
+  return h`<div class="summary">
+    <p style="margin:0 0 8px"><b>Pricing is discussed in chat</b></p>
+    <p class="small" style="margin:0 0 8px">We do not show prices, costs, or fees in the app. Use the order chat below to talk with us directly.</p>
+    <p class="small" style="margin:0">Preferred payment: <b>${PAY_LABEL[o.payment_method] || o.payment_method}</b> (paid directly outside the app).</p>
+    ${paid ? h`<p class="ok small" style="margin:8px 0 0">Payment confirmed on ${fmtDate(paid.received_at)} (${PAY_LABEL[paid.method]}).</p>` : ''}
+  </div>`;
 }
 
 /** Load an order's extras in one go */
