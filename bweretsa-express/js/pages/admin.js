@@ -51,20 +51,23 @@ export async function dashboard(ctx) {
     sb.from('orders').select('id', { count: 'exact', head: true }).in('status', ['confirmed', 'bought', 'on_the_way']),
     sb.from('orders').select('status,total_service_fee').gte('delivery_date', from).lte('delivery_date', today === from ? today : isoDate(new Date(monday.getTime() + 6 * 864e5))),
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(8),
-    fetch('/api/email-status').then((r) => r.json()).catch(() => null),
+    fetch('/api/email-status').then(async (r) => (r.ok ? await r.json() : { serverMissing: r.status === 404, httpError: r.status })).catch(() => ({ serverMissing: true })),
   ]);
   const pending = pend.data || [], wk = week.data || [], rec = recent.data || [];
-  const emailReady = mailStat ? mailStat.configured !== false : true;
+  const serverMissing = Boolean(mailStat?.serverMissing);
+  const emailReady = !serverMissing && !mailStat?.httpError && mailStat?.configured === true;
   const emailProvider = mailStat?.provider ? (mailStat.provider === 'brevo' ? 'Brevo' : 'Resend') : null;
   const lastMail = mailStat?.last || null;
   const cm = await customerMap(rec.map((o) => o.customer_id));
   const revenue = wk.filter((o) => ['delivered', 'paid'].includes(o.status)).reduce((s, o) => s + Number(o.total_service_fee), 0);
   ctx.render(h`<h1>Dashboard</h1><p class="muted">Signed in as <b>${state.customer.name}</b> (${ROLE_LABEL[state.role]})</p>
-  ${!emailReady
-    ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--orange)"><b>Customer &amp; order email alerts are not connected yet.</b> Add <code>BREVO_API_KEY</code> (free 300 emails/day to any customer) or <code>RESEND_API_KEY</code> to your server environment variables.</div>`
-    : lastMail && !lastMail.ok
-      ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--red)"><b>Last email alert failed (${lastMail.status}):</b> ${lastMail.message} <button class="btn sm ghost" type="button" id="testEmailBtn" style="margin-left:8px">Send test email</button></div>`
-      : h`<div class="card row between" style="margin-bottom:14px;padding:10px 14px"><span class="small">Email alerts (${emailProvider || 'Connected'}): <b>${lastMail?.ok ? 'Working (last email sent)' : 'Connected'}</b>${emailProvider === 'Resend' ? ' · Tip: add Brevo for free emails to any customer without a domain.' : ''}</span><button class="btn sm ghost" type="button" id="testEmailBtn">Send test email</button></div>`}
+  ${serverMissing
+    ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--red)"><b>Email server is not running on this website address.</b> This site looks like a <b>Static Site</b>, so automatic emails cannot send from here. On Render, deploy this repo as a <b>Web Service</b> (Node, Start Command: <code>node server.js</code>) with your <code>BREVO_API_KEY</code> env var.</div>`
+    : !emailReady
+      ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--orange)"><b>Customer &amp; order email alerts are not connected yet.</b> Add <code>BREVO_API_KEY</code> (free 300 emails/day to any customer) or <code>RESEND_API_KEY</code> to your server environment variables.</div>`
+      : lastMail && !lastMail.ok
+        ? h`<div class="notice" style="margin-bottom:14px;border-left:4px solid var(--red)"><b>Last email alert failed (${lastMail.status}):</b> ${lastMail.message} <button class="btn sm ghost" type="button" id="testEmailBtn" style="margin-left:8px">Send test email</button></div>`
+        : h`<div class="card row between" style="margin-bottom:14px;padding:10px 14px"><span class="small">Email alerts (${emailProvider || 'Ready'}): <b>${lastMail?.ok ? 'Working (last email sent)' : 'Configured — tap Send test email'}</b>${emailProvider === 'Resend' ? ' · Note: Resend free tier only emails your own address without a domain; use Brevo for customer emails.' : ''}</span><button class="btn sm ghost" type="button" id="testEmailBtn">Send test email</button></div>`}
   <div class="grid g4"><div class="kpi"><b>${pending.length}</b><span>Pending orders</span></div><div class="kpi"><b>${pending.filter((o) => !o.whatsapp_received).length}</b><span>New orders to confirm</span></div>
     <div class="kpi"><b>${prog.count || 0}</b><span>In progress</span></div>
     ${can('settings') ? h`<div class="kpi"><b>${mwk(revenue)}</b><span>Service fees delivered this week</span></div>` : ''}</div>
@@ -177,16 +180,26 @@ export async function orderDetail(ctx) {
       const { error } = await sb.rpc('update_order_status', { p_order: o.id, p_status: nextStatus, p_message: nextMsg || null, p_internal: $('#int').value.trim() || null, p_received: $('#rc').checked });
       if (error) throw error;
       let mailMsg = '';
+      let mailType = 'success';
       try {
         const res = await fetch('/api/notify-status', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (state.session?.access_token || '') },
           body: JSON.stringify({ orderId: o.id, status: nextStatus, message: nextMsg }),
         });
-        const out = await res.json().catch(() => ({}));
-        if (out.sent) mailMsg = ' Email sent to customer.';
-      } catch { /* ignore */ }
-      toast('Order updated.' + mailMsg, 'success');
+        if (res.status === 404) {
+          mailMsg = ' (Email server not running on this hosting site — switch Render to Web Service.)';
+          mailType = 'error';
+        } else {
+          const out = await res.json().catch(() => ({}));
+          if (out.sent) mailMsg = ' Email sent to customer!';
+          else if (out.error) { mailMsg = ' (Email not sent: ' + out.error + ')'; mailType = 'error'; }
+        }
+      } catch {
+        mailMsg = ' (Could not reach email server.)';
+        mailType = 'error';
+      }
+      toast('Order updated.' + mailMsg, mailType);
       orderDetail(ctx);
     });
   });

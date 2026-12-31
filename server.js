@@ -29,17 +29,18 @@ function allowRequest(ip, max = 30) {
   return true;
 }
 
-// Cooldown for chat email alerts (2 minutes per conversation + recipient) to preserve free daily quota.
+// Cooldown for chat email alerts (30 seconds per conversation + recipient) so tests and quick replies notify reliably.
 const chatCooldown = new Map();
 function allowChatEmail(key) {
   const now = Date.now();
   const prev = chatCooldown.get(key) || 0;
-  if (now - prev < 2 * 60 * 1000) return false;
+  if (now - prev < 30 * 1000) return false;
   chatCooldown.set(key, now);
   return true;
 }
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
@@ -61,7 +62,7 @@ function activeProvider() {
   return null;
 }
 
-async function sendEmail({ to, subject, html, replyTo = null }) {
+async function sendEmail({ to, subject, html, text = '', replyTo = null }) {
   const target = String(to || '').trim();
   if (!EMAIL_RE.test(target)) {
     return { ok: false, configured: Boolean(activeProvider()), status: 400, message: 'Invalid recipient email' };
@@ -76,6 +77,7 @@ async function sendEmail({ to, subject, html, replyTo = null }) {
       subject,
       htmlContent: html,
     };
+    if (text) payload.textContent = text;
     if (replyTo && EMAIL_RE.test(replyTo)) payload.replyTo = { email: replyTo };
     const mailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -104,6 +106,7 @@ async function sendEmail({ to, subject, html, replyTo = null }) {
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   if (resendKey) {
     const payload = { from: EMAIL_FROM, to: [target], subject, html };
+    if (text) payload.text = text;
     if (replyTo && EMAIL_RE.test(replyTo)) payload.reply_to = replyTo;
     const mailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -133,11 +136,18 @@ async function sendEmail({ to, subject, html, replyTo = null }) {
 }
 
 function getBaseUrl(req) {
-  return (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  const configured = (process.env.APP_URL || '').trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`.replace(/\/+$/, '');
 }
 
-function wrapEmail(title, bodyHtml, ctaLabel, ctaHref) {
+function wrapEmail(title, bodyHtml, ctaLabel, ctaHref, preheader = '') {
+  const pre = preheader
+    ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${esc(preheader)}</div>`
+    : '';
   return `
+    ${pre}
     <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;color:#14213d;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
       <div style="background:#0B2545;color:#ffffff;padding:16px 20px">
         <b style="font-size:17px">Bweretsa Express</b>
@@ -146,7 +156,7 @@ function wrapEmail(title, bodyHtml, ctaLabel, ctaHref) {
         <h2 style="color:#0B2545;margin:0 0 10px;font-size:19px">${esc(title)}</h2>
         ${bodyHtml}
         ${ctaHref ? `<p style="margin:22px 0 8px"><a href="${esc(ctaHref)}" style="display:inline-block;background:#FF7A00;color:#0B2545;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:700">${esc(ctaLabel)}</a></p>` : ''}
-        <p style="font-size:12px;color:#5b6577;margin:18px 0 0">You received this email because you have an order or conversation with Bweretsa Express.</p>
+        <p style="font-size:12px;color:#5b6577;margin:18px 0 0">Tap the button above to jump straight back into your order or chat inside Bweretsa Express.</p>
       </div>
     </div>`;
 }
@@ -262,16 +272,21 @@ app.post('/api/notify-order', async (req, res) => {
       <ul style="margin-top:0">${itemsHtml || '<li>See items in the app</li>'}</ul>
       ${order.notes ? `<p><b>Customer note:</b> ${esc(order.notes)}</p>` : ''}`;
 
+    const ownerLink = `${baseUrl}/#/admin/orders/${order.id}`;
+    const ownerPreview = `${customer.name || 'A customer'} placed order ${order.order_code} (${items.length} item${items.length === 1 ? '' : 's'}) for ${order.delivery_place}.`;
     const ownerResult = await sendEmail({
       to: OWNER_EMAIL,
       replyTo: customer.email || null,
-      subject: `New order ${order.order_code} from ${customer.name || 'a customer'}`,
-      html: wrapEmail(`New Order: ${order.order_code}`, ownerBody, 'Open & Confirm Order', `${baseUrl}/#/admin/orders/${order.id}`),
+      subject: `🆕 New order ${order.order_code} from ${customer.name || 'a customer'}`,
+      text: `${ownerPreview}\nOpen order: ${ownerLink}`,
+      html: wrapEmail(`New Order: ${order.order_code}`, ownerBody, 'Open & Confirm Order', ownerLink, ownerPreview),
     });
 
     // Also email the customer a clean receipt (ZERO prices, costs, or fees).
     let customerSent = false;
     if (customer.email && EMAIL_RE.test(customer.email)) {
+      const custLink = `${baseUrl}/#/account/orders/${order.id}`;
+      const custPreview = `We received your order ${order.order_code}. Tap to open your order chat.`;
       const custBody = `
         <p>Hi <b>${esc((customer.name || 'Customer').split(' ')[0])}</b>, we have received your order <b>${esc(order.order_code)}</b>.</p>
         <p><b>Delivery place:</b> ${esc(order.delivery_place)}<br><b>Preferred date:</b> ${esc(order.delivery_date)}</p>
@@ -280,8 +295,9 @@ app.post('/api/notify-order', async (req, res) => {
       const cr = await sendEmail({
         to: customer.email,
         replyTo: OWNER_EMAIL,
-        subject: `Order received: ${order.order_code} · Bweretsa Express`,
-        html: wrapEmail(`Order received (${order.order_code})`, custBody, 'Open Order & Chat', `${baseUrl}/#/account/orders/${order.id}`),
+        subject: `📦 Order ${order.order_code} received · Bweretsa Express`,
+        text: `${custPreview}\nOpen your order: ${custLink}`,
+        html: wrapEmail(`Order received (${order.order_code})`, custBody, 'Open Order & Chat', custLink, custPreview),
       });
       customerSent = cr.ok;
     }
@@ -301,12 +317,12 @@ app.post('/api/notify-order', async (req, res) => {
 
 // 2) Order status changed by staff -> email customer even when the app is closed (NO prices/fees).
 const STATUS_COPY = {
-  new: { subject: 'Order received', title: 'Your order is pending confirmation', text: 'We have received your order and will confirm details with you in chat soon.' },
-  confirmed: { subject: 'Order confirmed', title: 'Your order is confirmed!', text: 'We have confirmed your order and are preparing for your market run.' },
-  bought: { subject: 'Items bought', title: 'We have bought your items!', text: 'Your order has been bought from the market and is getting ready for delivery.' },
-  on_the_way: { subject: 'Order is in transit', title: 'Your order is on the way!', text: 'Your order is now in transit and heading to your delivery place.' },
-  delivered: { subject: 'Order delivered', title: 'Your order has been delivered!', text: 'Thank you for ordering with Bweretsa Express! You can rate your order in the app.' },
-  cancelled: { subject: 'Order cancelled', title: 'Your order was cancelled', text: 'This order has been cancelled. Send us a message in chat if you have any questions.' },
+  new: { subject: '📦 Order received', title: 'Your order is pending confirmation', text: 'We have received your order and will confirm details with you in chat soon.' },
+  confirmed: { subject: '✅ Order confirmed', title: 'Your order is confirmed!', text: 'We have confirmed your order and are preparing for your market run.' },
+  bought: { subject: '🛍️ Items bought', title: 'We have bought your items!', text: 'Your order has been bought from the market and is getting ready for delivery.' },
+  on_the_way: { subject: '🚚 Order is on the way', title: 'Your order is in transit!', text: 'Your order is now in transit and heading to your delivery place.' },
+  delivered: { subject: '🎉 Order delivered', title: 'Your order has been delivered!', text: 'Thank you for ordering with Bweretsa Express! You can rate your order in the app.' },
+  cancelled: { subject: '❌ Order cancelled', title: 'Your order was cancelled', text: 'This order has been cancelled. Send us a message in chat if you have any questions.' },
 };
 
 app.post('/api/notify-status', async (req, res) => {
@@ -336,6 +352,8 @@ app.post('/api/notify-status', async (req, res) => {
     }
 
     const copy = STATUS_COPY[status];
+    const orderLink = `${getBaseUrl(req)}/#/account/orders/${order.id}`;
+    const preview = note || copy.text;
     const bodyHtml = `
       <p>Hi <b>${esc((customer.name || 'Customer').split(' ')[0])}</b>,</p>
       <p>${esc(copy.text)}</p>
@@ -345,8 +363,9 @@ app.post('/api/notify-status', async (req, res) => {
     const result = await sendEmail({
       to: customer.email,
       replyTo: OWNER_EMAIL,
-      subject: `${copy.subject}: ${order.order_code} · Bweretsa Express`,
-      html: wrapEmail(copy.title, bodyHtml, 'Track Order & Chat', `${getBaseUrl(req)}/#/account/orders/${order.id}`),
+      subject: `${copy.subject}: ${order.order_code}`,
+      text: `${copy.title}\n${preview}\n\nOpen order in app: ${orderLink}`,
+      html: wrapEmail(copy.title, bodyHtml, 'Open Order & Chat', orderLink, preview),
     });
 
     if (!result.ok) {
@@ -393,30 +412,34 @@ app.post('/api/notify-message', async (req, res) => {
       const result = await sendEmail({
         to: customer.email,
         replyTo: OWNER_EMAIL,
-        subject: 'New reply from Bweretsa Express',
+        subject: `💬 Reply from Bweretsa Express`,
+        text: `Bweretsa Express replied:\n"${preview}"\n\nTap to reply in the app: ${link}`,
         html: wrapEmail(
           'You have a new message',
           `<p>Hi <b>${esc((customer.name || 'Customer').split(' ')[0])}</b>, Bweretsa Express replied to your message:</p>
            <div style="background:#F4F7FB;border-left:4px solid #FF7A00;padding:10px 14px;margin:12px 0;border-radius:6px">${esc(preview)}</div>`,
           'Open Chat & Reply',
-          link
+          link,
+          preview
         ),
       });
       return res.json({ sent: result.ok, configured: result.configured, provider: result.provider, error: result.ok ? undefined : result.message });
     }
 
-    // Customer sent a message -> notify owner by email (2-min cooldown per conversation).
+    // Customer sent a message -> notify owner by email (30s cooldown per conversation).
     if (!allowChatEmail(`owner:${convId}`)) return res.json({ sent: false, throttled: true });
     const link = conv.order_id ? `${baseUrl}/#/admin/orders/${conv.order_id}` : `${baseUrl}/#/admin/messages?c=${conv.id}`;
     const result = await sendEmail({
       to: OWNER_EMAIL,
       replyTo: ctx.me.email || null,
-      subject: `New chat message from ${ctx.me.name || 'a customer'}`,
+      subject: `💬 Message from ${ctx.me.name || 'a customer'}`,
+      text: `${ctx.me.name || 'Customer'} sent a message:\n"${preview}"\n\nTap to reply: ${link}`,
       html: wrapEmail(
         `Message from ${ctx.me.name || 'Customer'}`,
         `<div style="background:#F4F7FB;border-left:4px solid #FF7A00;padding:10px 14px;margin:12px 0;border-radius:6px">${esc(preview)}</div>`,
         'Reply in Admin Panel',
-        link
+        link,
+        preview
       ),
     });
     return res.json({ sent: result.ok, configured: result.configured, provider: result.provider, error: result.ok ? undefined : result.message });

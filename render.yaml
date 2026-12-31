@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: bweretsa-express
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        value: hopesonchagota@gmail.com
+      - key: BREVO_SENDER_NAME
+        value: Bweretsa Express
+      - key: OWNER_EMAIL
+        value: hopesonchagota@gmail.com
+      - key: APP_URL
+        sync: false
