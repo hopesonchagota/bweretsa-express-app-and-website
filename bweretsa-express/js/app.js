@@ -1,16 +1,16 @@
 // Bweretsa Express: starts the app, shows the menu, and moves between pages.
-import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js?v=34';
-import { loadPublicData, restorePublicData, setting, introVideo } from './data.js?v=34';
-import { SITE_NAME, TAGLINE, isNativeApp } from './config.js?v=34';
-import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js?v=34';
-import { applyTheme, openThemeModal } from './theme.js?v=34';
-import * as pub from './pages/public.js?v=34';
-import * as shop from './pages/shop.js?v=34';
-import * as acc from './pages/account.js?v=34';
-import * as adm from './pages/admin.js?v=34';
-import * as adm2 from './pages/admin2.js?v=34';
-import * as adm3 from './pages/admin3.js?v=34';
-import './chat.js?v=34';
+import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js?v=35';
+import { loadPublicData, restorePublicData, setting, introVideo } from './data.js?v=35';
+import { SITE_NAME, TAGLINE, isNativeApp } from './config.js?v=35';
+import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js?v=35';
+import { applyTheme, openThemeModal } from './theme.js?v=35';
+import * as pub from './pages/public.js?v=35';
+import * as shop from './pages/shop.js?v=35';
+import * as acc from './pages/account.js?v=35';
+import * as adm from './pages/admin.js?v=35';
+import * as adm2 from './pages/admin2.js?v=35';
+import * as adm3 from './pages/admin3.js?v=35';
+import './chat.js?v=35';
 
 const cameFrom = location.search + location.hash; // detect both PKCE (?code=) and hash email-verification links
 let verifyToasted = false;
@@ -393,7 +393,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('/sw.js?v=34', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=35', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

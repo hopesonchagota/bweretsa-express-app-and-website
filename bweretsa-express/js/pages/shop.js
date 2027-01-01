@@ -1,9 +1,9 @@
 // Shopping: catalogue, search, product, cart, review order, WhatsApp hand-off.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js?v=34';
-import { setting, flag, marketName } from '../data.js?v=34';
-import { productCard, bindProductActions, itemsTable, statusText } from './shared.js?v=34';
-import { mergeCatalogue } from '../catalog.js?v=34';
-import { apiUrl } from '../config.js?v=34';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js?v=35';
+import { setting, flag, marketName } from '../data.js?v=35';
+import { productCard, bindProductActions, itemsTable, statusText } from './shared.js?v=35';
+import { mergeCatalogue } from '../catalog.js?v=35';
+import { apiUrl } from '../config.js?v=35';
 
 async function loadCatalogue() {
   if (!sb || !navigator.onLine) return mergeCatalogue([], []);
@@ -237,18 +237,25 @@ async function notifyOwnerEmail(orderId) {
     const token = state.session?.access_token;
     if (!token) return null;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const res = await fetch(apiUrl('/api/notify-order'), {
+      const sendReq = (tok) => fetch(apiUrl('/api/notify-order'), {
         method: 'POST',
-        keepalive: true,
         headers: {
           'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + token,
+          Authorization: 'Bearer ' + tok,
         },
         body: JSON.stringify({ orderId }),
         signal: ctrl.signal,
       });
+      let res = await sendReq(token);
+      if (res.status === 401 && sb) {
+        const { data: sd } = await sb.auth.refreshSession().catch(() => ({ data: null }));
+        if (sd?.session?.access_token) {
+          state.session = sd.session;
+          res = await sendReq(sd.session.access_token);
+        }
+      }
       return await res.json().catch(() => null);
     } finally {
       clearTimeout(timer);

@@ -17,6 +17,7 @@ export const API_BASE_URL = 'https://bweretsa-express-api.onrender.com';
 export const isNativeApp = () => Boolean(
   (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform())
   || (typeof location !== 'undefined' && (location.protocol === 'capacitor:' || location.protocol === 'file:'))
+  || (typeof location !== 'undefined' && location.hostname === 'localhost' && !location.port)
 );
 export const apiUrl = (path) => {
   const onOldStatic = typeof location !== 'undefined' && location.hostname === 'bweretsa-express.onrender.com';

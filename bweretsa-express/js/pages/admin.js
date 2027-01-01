@@ -1,12 +1,12 @@
 // Staff area, part 1: sign-in, dashboard, orders, products, categories, pricing, customers, reports, staff, settings, privacy.
 import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, fmtDateTime, isoDate, nextSaturday, toast, guard, confirmBox, modal, errMsg, can, isAdminRole,
-  STATUSES, STATUS_LABEL, PAY_LABEL, UNITS, AVAIL_LABEL, ROLE_LABEL, statusBadge, uploadPublic, removePublicFile, downloadCSV, fetchAll, debounce } from '../lib.js?v=34';
-import { setting, marketName, introVideo } from '../data.js?v=34';
-import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar } from './shared.js?v=34';
-import { friendly } from './public.js?v=34';
-import { mountChat } from '../chat.js?v=34';
-import { mergeCatalogue } from '../catalog.js?v=34';
-import { apiUrl } from '../config.js?v=34';
+  STATUSES, STATUS_LABEL, PAY_LABEL, UNITS, AVAIL_LABEL, ROLE_LABEL, statusBadge, uploadPublic, removePublicFile, downloadCSV, fetchAll, debounce } from '../lib.js?v=35';
+import { setting, marketName, introVideo } from '../data.js?v=35';
+import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar } from './shared.js?v=35';
+import { friendly } from './public.js?v=35';
+import { mountChat } from '../chat.js?v=35';
+import { mergeCatalogue } from '../catalog.js?v=35';
+import { apiUrl } from '../config.js?v=35';
 
 const note = (m) => h`<p class="small muted">${m}</p>`;
 const cName = (map, id) => (map[id] ? map[id].name : '(deleted customer)');
@@ -81,15 +81,30 @@ export async function dashboard(ctx) {
     ${can('products') ? h`<a class="card" href="#/admin/products"><b>Products</b><br><span class="small muted">Add, edit or archive products.</span></a>` : ''}
     ${can('messages') ? h`<a class="card" href="#/admin/messages"><b>Messages</b><br><span class="small muted">Reply to customer questions.</span></a>` : ''}</div>`);
   $('#testEmailBtn', ctx.view)?.addEventListener('click', (e) => guard(e.target, async () => {
-    const res = await fetch(apiUrl('/api/test-email'), {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + (state.session?.access_token || '') },
-    });
-    const out = await res.json().catch(() => ({}));
-    if (!res.ok || !out.sent) {
-      toast('Email failed: ' + (out.error || 'Unknown error'), 'error');
-    } else {
-      toast('Test email sent to ' + (out.to || 'your email') + '! Check Inbox and Spam.', 'success');
+    try {
+      let token = state.session?.access_token || '';
+      const sendTest = (tok) => fetch(apiUrl('/api/test-email'), {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + tok },
+      });
+      let res = await sendTest(token);
+      if (res.status === 401 && sb) {
+        const { data: sd } = await sb.auth.refreshSession().catch(() => ({ data: null }));
+        if (sd?.session?.access_token) {
+          state.session = sd.session;
+          token = sd.session.access_token;
+          res = await sendTest(token);
+        }
+      }
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok || !out.sent) {
+        toast('Email failed: ' + (out.error || 'HTTP ' + res.status), 'error');
+      } else {
+        toast('Test email sent to ' + (out.to || 'your email') + '! Check Inbox and Spam.', 'success');
+      }
+    } catch (netErr) {
+      toast('Could not reach email server. Check your internet and try again.', 'error');
+      console.warn('Test email error:', netErr?.message || netErr);
     }
     dashboard(ctx);
   }));
@@ -183,12 +198,20 @@ export async function orderDetail(ctx) {
       let mailMsg = '';
       let mailType = 'success';
       try {
-        const res = await fetch(apiUrl('/api/notify-status'), {
+        let token = state.session?.access_token || '';
+        const sendStatus = (tok) => fetch(apiUrl('/api/notify-status'), {
           method: 'POST',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (state.session?.access_token || '') },
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
           body: JSON.stringify({ orderId: o.id, status: nextStatus, message: nextMsg }),
         });
+        let res = await sendStatus(token);
+        if (res.status === 401 && sb) {
+          const { data: sd } = await sb.auth.refreshSession().catch(() => ({ data: null }));
+          if (sd?.session?.access_token) {
+            state.session = sd.session;
+            res = await sendStatus(sd.session.access_token);
+          }
+        }
         if (res.status === 404) {
           mailMsg = ' (Email server not running on this hosting site — switch Render to Web Service.)';
           mailType = 'error';
@@ -350,7 +373,7 @@ export async function customers(ctx) {
   const st = Object.fromEntries((stats.data || []).map((s) => [s.customer_id, s]));
   const q = (ctx.query.q || '').toLowerCase();
   const list = cs.filter((c) => !q || (c.name + ' ' + (c.email || '') + ' ' + (c.phone || '') + ' ' + c.customer_code).toLowerCase().includes(q));
-  const { levelInfo } = await import('../data.js?v=34');
+  const { levelInfo } = await import('../data.js?v=35');
   ctx.render(h`<div class="row between"><h1>Customers</h1><button class="btn ghost" id="exp">Export to CSV</button></div>
   <form id="sf" class="row" style="margin-bottom:12px"><input id="q" value="${ctx.query.q || ''}" placeholder="Search name, email, phone or ID" style="flex:1;min-width:200px"><button class="btn navy" type="submit">Search</button></form>
   <div class="tablewrap"><table><thead><tr><th>ID</th><th>Name</th><th>Contact</th><th class="num">Orders</th><th>Level</th><th>Last order</th><th>Status</th></tr></thead><tbody>
