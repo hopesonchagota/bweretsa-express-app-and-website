@@ -60,6 +60,7 @@ app.use(express.json({ limit: '32kb' }));
 // Allow the standalone Capacitor Android app (and same-origin web app) to reach /api/* email endpoints.
 const ALLOWED_API_ORIGINS = new Set([
   'https://bweretsa-express-api.onrender.com',
+  'https://bweretsa-express.onrender.com',
   'https://localhost',
   'http://localhost',
   'capacitor://localhost',

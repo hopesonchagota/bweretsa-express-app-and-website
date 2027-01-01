@@ -1,7 +1,7 @@
 // Private chat inside the app (help and support). Used by customers and staff.
-import { sb, state, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js?v=33';
-import { setting } from './data.js?v=33';
-import { apiUrl } from './config.js?v=33';
+import { sb, state, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js?v=34';
+import { setting } from './data.js?v=34';
+import { apiUrl } from './config.js?v=34';
 
 queue.register('message', async (p) => { const { error } = await sb.from('messages').insert(p); if (error) throw error; });
 
@@ -76,23 +76,49 @@ export async function mountChat(el, convId, { admin = false, quickReplies = null
       if (err) throw err;
       ta.value = ''; file.value = '';
       if (!msgs.some((m) => m.id === row.id)) { msgs.push(row); await renderAll(); }
-      const token = state.session?.access_token;
-      if (token) {
-        fetch(apiUrl('/api/notify-message'), {
+      const notifyChat = async () => {
+        let token = state.session?.access_token;
+        if (!token && sb) {
+          try {
+            const { data: sd } = await sb.auth.getSession();
+            if (sd?.session) { state.session = sd.session; token = sd.session.access_token; }
+          } catch { /* ignore */ }
+        }
+        if (!token) return;
+        const sendReq = (tok) => fetch(apiUrl('/api/notify-message'), {
           method: 'POST',
-          keepalive: true,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
           body: JSON.stringify({ convId, sender: mineSender, body: body || '' }),
-        }).then(async (r) => {
-          if (!admin) return;
-          if (r.status === 404) { toast('Email server not running on this site (Static Site).', 'error'); return; }
-          const out = await r.json().catch(() => ({}));
-          if (!r.ok) { toast('Email alert failed: ' + (out.error || 'HTTP ' + r.status), 'error'); return; }
-          if (!out.sent && !out.throttled && out.error) toast('Email alert not sent: ' + out.error, 'error');
-        }).catch(() => {
-          if (admin) toast('Could not reach email server.', 'error');
         });
-      }
+        try {
+          let r = await sendReq(token);
+          if (r.status === 401 && sb) {
+            const { data: sd } = await sb.auth.refreshSession().catch(() => ({ data: null }));
+            if (sd?.session?.access_token) {
+              state.session = sd.session;
+              r = await sendReq(sd.session.access_token);
+            }
+          }
+          if (r.status === 404) {
+            if (admin) toast('Email server not running on this site.', 'error');
+            return;
+          }
+          const out = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            if (admin) toast('Email alert failed: ' + (out.error || 'HTTP ' + r.status), 'error');
+            else console.warn('Chat email alert failed:', r.status, out.error);
+            return;
+          }
+          if (!out.sent && !out.throttled && out.error) {
+            if (admin) toast('Email alert not sent: ' + out.error, 'error');
+            else console.warn('Chat email alert not sent:', out.error);
+          }
+        } catch (netErr) {
+          if (admin) toast('Could not reach email server.', 'error');
+          else console.warn('Chat email network error:', netErr?.message || netErr);
+        }
+      };
+      notifyChat();
     });
   });
   return () => { sb.removeChannel(chan); };

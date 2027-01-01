@@ -1,12 +1,12 @@
 // Signed-in customer pages: orders, tracking, notifications, messages, profile.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, fmtDateTime, toast, guard, confirmBox, cart, STATUS_LABEL, PAY_LABEL, statusBadge, ROLE_LABEL } from '../lib.js?v=33';
-import { setting, flag, introVideo } from '../data.js?v=33';
-import { stars, itemsTable, customerOrderInfo, timeline, loadOrderBundle, trackBar, statusText } from './shared.js?v=33';
-import { videoBlock, bindVideo, friendly } from './public.js?v=33';
-import { orderMessage } from './shop.js?v=33';
-import { mountChat } from '../chat.js?v=33';
-import { waLink } from '../lib.js?v=33';
-import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=33';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, fmtDateTime, toast, guard, confirmBox, cart, STATUS_LABEL, PAY_LABEL, statusBadge, ROLE_LABEL } from '../lib.js?v=34';
+import { setting, flag, introVideo } from '../data.js?v=34';
+import { stars, itemsTable, customerOrderInfo, timeline, loadOrderBundle, trackBar, statusText } from './shared.js?v=34';
+import { videoBlock, bindVideo, friendly } from './public.js?v=34';
+import { orderMessage } from './shop.js?v=34';
+import { mountChat } from '../chat.js?v=34';
+import { waLink } from '../lib.js?v=34';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=34';
 
 export async function signOutFlow() {
   if (!(await confirmBox('Do you want to sign out?', 'Sign out', 'Sign out'))) return;

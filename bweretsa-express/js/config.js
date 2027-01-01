@@ -18,4 +18,7 @@ export const isNativeApp = () => Boolean(
   (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform())
   || (typeof location !== 'undefined' && (location.protocol === 'capacitor:' || location.protocol === 'file:'))
 );
-export const apiUrl = (path) => (isNativeApp() ? `${API_BASE_URL}${path}` : path);
+export const apiUrl = (path) => {
+  const onOldStatic = typeof location !== 'undefined' && location.hostname === 'bweretsa-express.onrender.com';
+  return isNativeApp() || onOldStatic ? `${API_BASE_URL}${path}` : path;
+};

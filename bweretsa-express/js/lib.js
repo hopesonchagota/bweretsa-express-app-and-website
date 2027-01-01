@@ -1,5 +1,5 @@
 // Shared helpers: database client, safe HTML, dialogs, cart, uploads, CSV, offline queue.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=33';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=34';
 
 export const configured = !String(SUPABASE_URL).startsWith('PASTE') && !String(SUPABASE_ANON_KEY).startsWith('PASTE');
 export const sb = configured && window.supabase

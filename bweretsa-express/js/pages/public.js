@@ -1,11 +1,11 @@
 // Public pages: welcome, how it works, help, legal, login and registration.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js?v=33';
-import { setting, introVideo, parseVideoLink } from '../data.js?v=33';
-import { waNumber } from '../pricing.js?v=33';
-import { stars, productCard, bindProductActions, statusText } from './shared.js?v=33';
-import { SITE_NAME, TAGLINE, SLOGAN } from '../config.js?v=33';
-import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=33';
-import { mergeCatalogue } from '../catalog.js?v=33';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js?v=34';
+import { setting, introVideo, parseVideoLink } from '../data.js?v=34';
+import { waNumber } from '../pricing.js?v=34';
+import { stars, productCard, bindProductActions, statusText } from './shared.js?v=34';
+import { SITE_NAME, TAGLINE, SLOGAN, API_BASE_URL, isNativeApp } from '../config.js?v=34';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=34';
+import { mergeCatalogue } from '../catalog.js?v=34';
 
 // ---------- introduction video (loads only after a tap, never plays by itself) ----------
 export function videoBlock(v, { heading = true } = {}) {
@@ -304,7 +304,11 @@ export async function privacy(ctx) {
 }
 
 // ---------- login, register, forgot, reset ----------
-const emailRedirectUrl = () => location.origin + location.pathname;
+const emailRedirectUrl = () => (
+  /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !isNativeApp()
+    ? location.origin + location.pathname
+    : `${API_BASE_URL}/`
+);
 export const friendly = (e) => {
   const m = errMsg(e);
   if (/invalid login/i.test(m)) return 'The email or password is not correct.';
