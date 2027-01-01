@@ -1,11 +1,11 @@
 // Public pages: welcome, how it works, help, legal, login and registration.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js';
-import { setting, introVideo, parseVideoLink } from '../data.js';
-import { waNumber } from '../pricing.js';
-import { stars, productCard, bindProductActions, statusText } from './shared.js';
-import { SITE_NAME, TAGLINE, SLOGAN } from '../config.js';
-import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js';
-import { mergeCatalogue } from '../catalog.js';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js?v=32';
+import { setting, introVideo, parseVideoLink } from '../data.js?v=32';
+import { waNumber } from '../pricing.js?v=32';
+import { stars, productCard, bindProductActions, statusText } from './shared.js?v=32';
+import { SITE_NAME, TAGLINE, SLOGAN } from '../config.js?v=32';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=32';
+import { mergeCatalogue } from '../catalog.js?v=32';
 
 // ---------- introduction video (loads only after a tap, never plays by itself) ----------
 export function videoBlock(v, { heading = true } = {}) {

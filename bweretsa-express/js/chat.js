@@ -1,7 +1,7 @@
 // Private chat inside the app (help and support). Used by customers and staff.
-import { sb, state, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js';
-import { setting } from './data.js';
-import { apiUrl } from './config.js';
+import { sb, state, h, esc, $, toast, guard, queue, uploadFile, signedUrl, fmtTime, fmtDate } from './lib.js?v=32';
+import { setting } from './data.js?v=32';
+import { apiUrl } from './config.js?v=32';
 
 queue.register('message', async (p) => { const { error } = await sb.from('messages').insert(p); if (error) throw error; });
 

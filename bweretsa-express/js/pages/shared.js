@@ -1,6 +1,6 @@
 // Small pieces used by several pages.
-import { sb, h, raw, mwk, num, fmtDateTime, fmtDate, STATUS_LABEL, PAY_LABEL, STEPS, AVAIL_LABEL, cart, on, toast, state } from '../lib.js';
-import { marketName } from '../data.js';
+import { sb, h, raw, mwk, num, fmtDateTime, fmtDate, STATUS_LABEL, PAY_LABEL, STEPS, AVAIL_LABEL, cart, on, toast, state } from '../lib.js?v=32';
+import { marketName } from '../data.js?v=32';
 
 export const stars = (n) => h`<span class="stars" aria-label="${n} out of 5 stars">${'\u2605'.repeat(Math.round(n))}${'\u2606'.repeat(5 - Math.round(n))}</span>`;
 

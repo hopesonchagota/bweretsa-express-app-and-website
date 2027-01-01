@@ -1,6 +1,6 @@
 // Theme & background manager: lets customers and admins theme the whole app with any color or photo.
-import { sb, state, h, $, $$, modal, toast, guard, compressImage, uploadPublic, isAdminRole } from './lib.js';
-import { setting } from './data.js';
+import { sb, state, h, $, $$, modal, toast, guard, compressImage, uploadPublic, isAdminRole } from './lib.js?v=32';
+import { setting } from './data.js?v=32';
 
 const THEME_KEY = 'bx_theme_v1';
 
