@@ -294,7 +294,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=28', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

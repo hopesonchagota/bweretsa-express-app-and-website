@@ -513,12 +513,24 @@ app.post('/api/notify-message', async (req, res) => {
   }
 });
 
-// Ensure proper MIME type for the PWA web manifest and avoid stale service worker / HTML caching.
+// Explicitly serve manifest.webmanifest and sw.js with PWA headers for browsers and store packagers.
+app.get('/manifest.webmanifest', (req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(STATIC_DIR, 'manifest.webmanifest'));
+});
+
 app.use(
   express.static(STATIC_DIR, {
     setHeaders(res, filePath) {
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+        res.setHeader('Access-Control-Allow-Origin', '*');
+      }
+      if (filePath.endsWith('sw.js')) {
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.setHeader('Access-Control-Allow-Origin', '*');
       }
       if (filePath.endsWith('sw.js') || filePath.endsWith('index.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
         res.setHeader('Cache-Control', 'no-cache');
