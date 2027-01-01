@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './bweretsa-express/js/config.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,6 +18,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
+function shortSnippet(s, max = 48) {
+  const clean = String(s ?? '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  return clean.slice(0, max - 1).trimEnd() + '…';
+}
+
 // Simple per-IP in-memory rate limit to prevent email spam.
 const hits = new Map();
 function allowRequest(ip, max = 30) {
@@ -29,13 +36,19 @@ function allowRequest(ip, max = 30) {
   return true;
 }
 
-// Cooldown for chat email alerts (30 seconds per conversation + recipient) so tests and quick replies notify reliably.
-const chatCooldown = new Map();
+// Short 5-second dedupe guard keyed on direction + conversation + message snippet
+// so accidental double-taps are blocked while every new reply sends immediately.
+const chatDedupe = new Map();
 function allowChatEmail(key) {
   const now = Date.now();
-  const prev = chatCooldown.get(key) || 0;
-  if (now - prev < 30 * 1000) return false;
-  chatCooldown.set(key, now);
+  const prev = chatDedupe.get(key) || 0;
+  if (now - prev < 5 * 1000) return false;
+  chatDedupe.set(key, now);
+  if (chatDedupe.size > 500) {
+    for (const [k, t] of chatDedupe) {
+      if (now - t > 60 * 1000) chatDedupe.delete(k);
+    }
+  }
   return true;
 }
 
@@ -44,16 +57,21 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
-// Keep only the last outbound email status in memory (no secrets or customer PII).
+// Keep only the last few outbound email statuses in memory (no secrets or customer PII).
 let lastEmail = null;
-const recordEmail = (ok, status, message, provider = 'none') => {
-  lastEmail = {
+const recentEmails = [];
+const recordEmail = (kind, ok, status, message, provider = 'none') => {
+  const entry = {
     at: new Date().toISOString(),
+    kind,
     ok,
     status,
     provider,
     message: String(message || '').slice(0, 240),
   };
+  lastEmail = entry;
+  recentEmails.unshift(entry);
+  if (recentEmails.length > 5) recentEmails.length = 5;
 };
 
 function activeProvider() {
@@ -62,11 +80,18 @@ function activeProvider() {
   return null;
 }
 
-async function sendEmail({ to, subject, html, text = '', replyTo = null }) {
+async function sendEmail({ to, subject, html, text = '', replyTo = null, kind = 'email' }) {
   const target = String(to || '').trim();
   if (!EMAIL_RE.test(target)) {
     return { ok: false, configured: Boolean(activeProvider()), status: 400, message: 'Invalid recipient email' };
   }
+
+  // Unique X-Entity-Ref-ID stops Gmail from grouping separate alerts into one muted thread.
+  const refId = `bx-${randomUUID()}`;
+  const cleanReplyTo =
+    replyTo && EMAIL_RE.test(replyTo) && replyTo.toLowerCase() !== target.toLowerCase()
+      ? replyTo.trim()
+      : null;
 
   const brevoKey = (process.env.BREVO_API_KEY || '').trim();
   if (brevoKey) {
@@ -76,9 +101,12 @@ async function sendEmail({ to, subject, html, text = '', replyTo = null }) {
       to: [{ email: target }],
       subject,
       htmlContent: html,
+      headers: {
+        'X-Entity-Ref-ID': refId,
+      },
     };
     if (text) payload.textContent = text;
-    if (replyTo && EMAIL_RE.test(replyTo)) payload.replyTo = { email: replyTo };
+    if (cleanReplyTo) payload.replyTo = { email: cleanReplyTo };
     const mailRes = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
@@ -95,19 +123,27 @@ async function sendEmail({ to, subject, html, text = '', replyTo = null }) {
         const parsed = JSON.parse(bodyText);
         msg = parsed.message || parsed.error || bodyText;
       } catch { /* keep text */ }
-      recordEmail(false, mailRes.status, msg, 'brevo');
-      console.error('[email] Brevo error:', mailRes.status, msg);
+      recordEmail(kind, false, mailRes.status, msg, 'brevo');
+      console.error(`[email:${kind}] Brevo error:`, mailRes.status, msg);
       return { ok: false, configured: true, provider: 'brevo', status: mailRes.status, message: msg };
     }
-    recordEmail(true, mailRes.status, 'Accepted by Brevo', 'brevo');
+    recordEmail(kind, true, mailRes.status, 'Accepted by Brevo', 'brevo');
     return { ok: true, configured: true, provider: 'brevo', status: mailRes.status, message: 'Accepted by Brevo' };
   }
 
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   if (resendKey) {
-    const payload = { from: EMAIL_FROM, to: [target], subject, html };
+    const payload = {
+      from: EMAIL_FROM,
+      to: [target],
+      subject,
+      html,
+      headers: {
+        'X-Entity-Ref-ID': refId,
+      },
+    };
     if (text) payload.text = text;
-    if (replyTo && EMAIL_RE.test(replyTo)) payload.reply_to = replyTo;
+    if (cleanReplyTo) payload.reply_to = cleanReplyTo;
     const mailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -123,15 +159,15 @@ async function sendEmail({ to, subject, html, text = '', replyTo = null }) {
         const parsed = JSON.parse(bodyText);
         msg = parsed.message || parsed.error?.message || parsed.name || bodyText;
       } catch { /* keep text */ }
-      recordEmail(false, mailRes.status, msg, 'resend');
-      console.error('[email] Resend error:', mailRes.status, msg);
+      recordEmail(kind, false, mailRes.status, msg, 'resend');
+      console.error(`[email:${kind}] Resend error:`, mailRes.status, msg);
       return { ok: false, configured: true, provider: 'resend', status: mailRes.status, message: msg };
     }
-    recordEmail(true, mailRes.status, 'Accepted by Resend', 'resend');
+    recordEmail(kind, true, mailRes.status, 'Accepted by Resend', 'resend');
     return { ok: true, configured: true, provider: 'resend', status: mailRes.status, message: 'Accepted by Resend' };
   }
 
-  recordEmail(false, 0, 'Neither BREVO_API_KEY nor RESEND_API_KEY is set', 'none');
+  recordEmail(kind, false, 0, 'Neither BREVO_API_KEY nor RESEND_API_KEY is set', 'none');
   return { ok: false, configured: false, provider: null, status: 0, message: 'No email API key is set' };
 }
 
@@ -185,6 +221,7 @@ app.get('/api/email-status', (req, res) => {
     configured: Boolean(provider),
     provider,
     last: lastEmail,
+    recent: recentEmails,
   });
 });
 
@@ -198,14 +235,17 @@ app.post('/api/test-email', async (req, res) => {
     const requestedTo = String(req.body?.to || '').trim();
     const to = EMAIL_RE.test(requestedTo) ? requestedTo : OWNER_EMAIL;
     const result = await sendEmail({
+      kind: 'test',
       to,
-      subject: 'Bweretsa Express test email alert',
+      subject: `🔔 Bweretsa Express test alert (${new Date().toISOString().slice(11, 19)} UTC)`,
+      text: `Email alerts are connected via ${activeProvider() || 'none'}. Open Admin Dashboard: ${getBaseUrl(req)}/#/admin`,
       html: wrapEmail(
         'Email alerts are working!',
         `<p>Your Bweretsa Express email notifications are connected via <b>${esc(activeProvider() || 'none')}</b>.</p>
          <p>Orders, status updates (Confirmed, Bought, In Transit, Delivered), and chat replies will now be delivered by email even when the app is closed.</p>`,
         'Open Admin Dashboard',
-        `${getBaseUrl(req)}/#/admin`
+        `${getBaseUrl(req)}/#/admin`,
+        'Test alert from Bweretsa Express'
       ),
     });
     if (!result.ok) {
@@ -275,6 +315,7 @@ app.post('/api/notify-order', async (req, res) => {
     const ownerLink = `${baseUrl}/#/admin/orders/${order.id}`;
     const ownerPreview = `${customer.name || 'A customer'} placed order ${order.order_code} (${items.length} item${items.length === 1 ? '' : 's'}) for ${order.delivery_place}.`;
     const ownerResult = await sendEmail({
+      kind: 'order_owner',
       to: OWNER_EMAIL,
       replyTo: customer.email || null,
       subject: `🆕 New order ${order.order_code} from ${customer.name || 'a customer'}`,
@@ -293,6 +334,7 @@ app.post('/api/notify-order', async (req, res) => {
         <ul style="margin-top:8px">${itemsHtml || '<li>See your items in the app</li>'}</ul>
         <p>We will message you in your order chat to confirm availability, delivery, and discuss details. You will also receive an email each time your order status changes.</p>`;
       const cr = await sendEmail({
+        kind: 'order_customer',
         to: customer.email,
         replyTo: OWNER_EMAIL,
         subject: `📦 Order ${order.order_code} received · Bweretsa Express`,
@@ -354,6 +396,7 @@ app.post('/api/notify-status', async (req, res) => {
     const copy = STATUS_COPY[status];
     const orderLink = `${getBaseUrl(req)}/#/account/orders/${order.id}`;
     const preview = note || copy.text;
+    const subjectSuffix = note ? ` — "${shortSnippet(note, 36)}"` : '';
     const bodyHtml = `
       <p>Hi <b>${esc((customer.name || 'Customer').split(' ')[0])}</b>,</p>
       <p>${esc(copy.text)}</p>
@@ -361,9 +404,10 @@ app.post('/api/notify-status', async (req, res) => {
       <p style="font-size:13px;color:#5b6577">Order: <b>${esc(order.order_code)}</b> · Delivery place: ${esc(order.delivery_place)}</p>`;
 
     const result = await sendEmail({
+      kind: 'status_customer',
       to: customer.email,
       replyTo: OWNER_EMAIL,
-      subject: `${copy.subject}: ${order.order_code}`,
+      subject: `${copy.subject}: ${order.order_code}${subjectSuffix}`,
       text: `${copy.title}\n${preview}\n\nOpen order in app: ${orderLink}`,
       html: wrapEmail(copy.title, bodyHtml, 'Open Order & Chat', orderLink, preview),
     });
@@ -385,6 +429,7 @@ app.post('/api/notify-message', async (req, res) => {
   if (!allowRequest(ip, 60)) return res.status(429).json({ sent: false, error: 'Too many requests' });
 
   const convId = String(req.body?.convId || '');
+  const requestedSender = req.body?.sender === 'owner' ? 'owner' : req.body?.sender === 'customer' ? 'customer' : null;
   const preview = String(req.body?.body || '').trim().slice(0, 500) || '(Sent a photo)';
   if (!UUID_RE.test(convId)) return res.status(400).json({ sent: false, error: 'Invalid conversation id' });
 
@@ -399,23 +444,40 @@ app.post('/api/notify-message', async (req, res) => {
       return res.status(403).json({ sent: false, error: 'Forbidden' });
     }
 
+    // Security: only staff may send as 'owner'. If staff tests from the customer side, allow routing as 'customer'.
+    const effectiveSender = ctx.isStaff
+      ? (requestedSender === 'customer' ? 'customer' : 'owner')
+      : 'customer';
+
+    let orderCode = '';
+    if (conv.order_id) {
+      const ordRes = await fetch(`${SUPABASE_URL}/rest/v1/orders?id=eq.${conv.order_id}&select=order_code`, { headers: ctx.sbHeaders });
+      const ord = ordRes.ok ? (await ordRes.json())[0] : null;
+      if (ord?.order_code) orderCode = ord.order_code;
+    }
+
     const baseUrl = getBaseUrl(req);
-    if (ctx.isStaff) {
-      // Staff replied -> notify customer by email (2-min cooldown per conversation).
-      if (!allowChatEmail(`cust:${convId}`)) return res.json({ sent: false, throttled: true });
+    const snippet = shortSnippet(preview, 44);
+    const dedupeKey = `${effectiveSender}:${convId}:${snippet.toLowerCase()}`;
+
+    if (effectiveSender === 'owner') {
+      // Staff replied -> notify customer immediately (5s duplicate-message guard only).
+      if (!allowChatEmail(dedupeKey)) return res.json({ sent: false, throttled: true });
       const custRes = await fetch(`${SUPABASE_URL}/rest/v1/customers?id=eq.${conv.customer_id}&select=name,email`, { headers: ctx.sbHeaders });
       const customer = custRes.ok ? (await custRes.json())[0] : null;
       if (!customer || !EMAIL_RE.test(customer.email || '')) {
         return res.json({ sent: false, error: 'Customer has no email address' });
       }
       const link = conv.order_id ? `${baseUrl}/#/account/orders/${conv.order_id}` : `${baseUrl}/#/account/messages?c=${conv.id}`;
+      const orderTag = orderCode ? ` (${orderCode})` : '';
       const result = await sendEmail({
+        kind: 'chat_customer',
         to: customer.email,
         replyTo: OWNER_EMAIL,
-        subject: `💬 Reply from Bweretsa Express`,
-        text: `Bweretsa Express replied:\n"${preview}"\n\nTap to reply in the app: ${link}`,
+        subject: `💬 Reply${orderTag}: "${snippet}" · Bweretsa Express`,
+        text: `Bweretsa Express replied${orderTag}:\n"${preview}"\n\nTap to reply in the app: ${link}`,
         html: wrapEmail(
-          'You have a new message',
+          `New message${orderTag}`,
           `<p>Hi <b>${esc((customer.name || 'Customer').split(' ')[0])}</b>, Bweretsa Express replied to your message:</p>
            <div style="background:#F4F7FB;border-left:4px solid #FF7A00;padding:10px 14px;margin:12px 0;border-radius:6px">${esc(preview)}</div>`,
           'Open Chat & Reply',
@@ -426,16 +488,18 @@ app.post('/api/notify-message', async (req, res) => {
       return res.json({ sent: result.ok, configured: result.configured, provider: result.provider, error: result.ok ? undefined : result.message });
     }
 
-    // Customer sent a message -> notify owner by email (30s cooldown per conversation).
-    if (!allowChatEmail(`owner:${convId}`)) return res.json({ sent: false, throttled: true });
+    // Customer sent a message -> notify owner immediately (5s duplicate-message guard only).
+    if (!allowChatEmail(dedupeKey)) return res.json({ sent: false, throttled: true });
     const link = conv.order_id ? `${baseUrl}/#/admin/orders/${conv.order_id}` : `${baseUrl}/#/admin/messages?c=${conv.id}`;
+    const orderTag = orderCode ? ` (${orderCode})` : '';
     const result = await sendEmail({
+      kind: 'chat_owner',
       to: OWNER_EMAIL,
       replyTo: ctx.me.email || null,
-      subject: `💬 Message from ${ctx.me.name || 'a customer'}`,
-      text: `${ctx.me.name || 'Customer'} sent a message:\n"${preview}"\n\nTap to reply: ${link}`,
+      subject: `💬 ${ctx.me.name || 'Customer'}${orderTag}: "${snippet}"`,
+      text: `${ctx.me.name || 'Customer'} sent a message${orderTag}:\n"${preview}"\n\nTap to reply: ${link}`,
       html: wrapEmail(
-        `Message from ${ctx.me.name || 'Customer'}`,
+        `Message from ${ctx.me.name || 'Customer'}${orderTag}`,
         `<div style="background:#F4F7FB;border-left:4px solid #FF7A00;padding:10px 14px;margin:12px 0;border-radius:6px">${esc(preview)}</div>`,
         'Reply in Admin Panel',
         link,

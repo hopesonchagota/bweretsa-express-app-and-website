@@ -114,6 +114,7 @@ async function notifyOwnerEmail(orderId) {
     try {
       const res = await fetch('/api/notify-order', {
         method: 'POST',
+        keepalive: true,
         headers: {
           'Content-Type': 'application/json',
           Authorization: 'Bearer ' + token,

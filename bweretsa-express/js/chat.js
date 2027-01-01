@@ -79,14 +79,18 @@ export async function mountChat(el, convId, { admin = false, quickReplies = null
       if (token) {
         fetch('/api/notify-message', {
           method: 'POST',
+          keepalive: true,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-          body: JSON.stringify({ convId, body: body || '' }),
+          body: JSON.stringify({ convId, sender: mineSender, body: body || '' }),
         }).then(async (r) => {
           if (!admin) return;
           if (r.status === 404) { toast('Email server not running on this site (Static Site).', 'error'); return; }
           const out = await r.json().catch(() => ({}));
+          if (!r.ok) { toast('Email alert failed: ' + (out.error || 'HTTP ' + r.status), 'error'); return; }
           if (!out.sent && !out.throttled && out.error) toast('Email alert not sent: ' + out.error, 'error');
-        }).catch(() => {});
+        }).catch(() => {
+          if (admin) toast('Could not reach email server.', 'error');
+        });
       }
     });
   });

@@ -184,6 +184,7 @@ export async function orderDetail(ctx) {
       try {
         const res = await fetch('/api/notify-status', {
           method: 'POST',
+          keepalive: true,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (state.session?.access_token || '') },
           body: JSON.stringify({ orderId: o.id, status: nextStatus, message: nextMsg }),
         });
