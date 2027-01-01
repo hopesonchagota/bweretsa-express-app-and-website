@@ -1,11 +1,11 @@
 // Public pages: welcome, how it works, help, legal, login and registration.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js?v=35';
-import { setting, introVideo, parseVideoLink } from '../data.js?v=35';
-import { waNumber } from '../pricing.js?v=35';
-import { stars, productCard, bindProductActions, statusText } from './shared.js?v=35';
-import { SITE_NAME, TAGLINE, SLOGAN, API_BASE_URL, isNativeApp } from '../config.js?v=35';
-import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=35';
-import { mergeCatalogue } from '../catalog.js?v=35';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, errMsg, cart, waLink, STATUS_LABEL } from '../lib.js?v=36';
+import { setting, introVideo, parseVideoLink } from '../data.js?v=36';
+import { waNumber } from '../pricing.js?v=36';
+import { stars, productCard, bindProductActions, statusText } from './shared.js?v=36';
+import { SITE_NAME, TAGLINE, SLOGAN, API_BASE_URL, isNativeApp } from '../config.js?v=36';
+import { adVideoBlock, stickmanBlock, bindStickmanPlayers } from '../stickman.js?v=36';
+import { mergeCatalogue } from '../catalog.js?v=36';
 
 // ---------- introduction video (loads only after a tap, never plays by itself) ----------
 export function videoBlock(v, { heading = true } = {}) {

@@ -534,6 +534,13 @@ app.post('/api/notify-message', async (req, res) => {
   }
 });
 
+// Fast health endpoint used by the APK/web app to wake the server early.
+app.get('/health', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.json({ ok: true, time: new Date().toISOString() });
+});
+
 // Explicitly serve manifest.webmanifest and sw.js with PWA headers for browsers and store packagers.
 app.get('/manifest.webmanifest', (req, res) => {
   res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
@@ -552,9 +559,25 @@ app.use(
       if (filePath.endsWith('sw.js')) {
         res.setHeader('Service-Worker-Allowed', '/');
         res.setHeader('Access-Control-Allow-Origin', '*');
-      }
-      if (filePath.endsWith('sw.js') || filePath.endsWith('index.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
         res.setHeader('Cache-Control', 'no-cache');
+        return;
+      }
+      if (filePath.endsWith('index.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+        return;
+      }
+      const hasVersion = Boolean(res.req?.originalUrl && /[?&]v=\d+/.test(res.req.originalUrl));
+      if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
+        res.setHeader(
+          'Cache-Control',
+          hasVersion
+            ? 'public, max-age=31536000, s-maxage=31536000, immutable'
+            : 'public, max-age=300, s-maxage=600'
+        );
+        return;
+      }
+      if (/\.(jpg|jpeg|png|webp|svg|ico|woff2?|mp4)$/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=604800, s-maxage=604800');
       }
     },
   })

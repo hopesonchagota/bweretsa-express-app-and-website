@@ -1,9 +1,9 @@
 // Shopping: catalogue, search, product, cart, review order, WhatsApp hand-off.
-import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js?v=35';
-import { setting, flag, marketName } from '../data.js?v=35';
-import { productCard, bindProductActions, itemsTable, statusText } from './shared.js?v=35';
-import { mergeCatalogue } from '../catalog.js?v=35';
-import { apiUrl } from '../config.js?v=35';
+import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart, queue, nextSaturday, isoDate, waLink, UNITS, PAY_LABEL, AVAIL_LABEL, debounce } from '../lib.js?v=36';
+import { setting, flag, marketName } from '../data.js?v=36';
+import { productCard, bindProductActions, itemsTable, statusText } from './shared.js?v=36';
+import { mergeCatalogue } from '../catalog.js?v=36';
+import { apiUrl } from '../config.js?v=36';
 
 async function loadCatalogue() {
   if (!sb || !navigator.onLine) return mergeCatalogue([], []);

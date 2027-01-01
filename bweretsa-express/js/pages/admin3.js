@@ -1,7 +1,7 @@
 // Flyer maker: a print page with the logo, website address and a QR code.
-import { state, h, $, loadScript, toast } from '../lib.js?v=35';
-import { setting } from '../data.js?v=35';
-import { TAGLINE } from '../config.js?v=35';
+import { state, h, $, loadScript, toast } from '../lib.js?v=36';
+import { setting } from '../data.js?v=36';
+import { TAGLINE } from '../config.js?v=36';
 
 export async function flyer(ctx) {
   const url = setting('site_url') || (location.origin + location.pathname);
