@@ -13,14 +13,39 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Nunito:wght@400;600;800&family=Outfit:wght@500;700;800&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=Quicksand:wght@500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=32">
+<link rel="stylesheet" href="css/styles.css?v=33">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0 && !(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){navigator.serviceWorker.register('/sw.js?v=32',{updateViaCache:'none'}).catch(function(){});}</script>
+<script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0 && !(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())){navigator.serviceWorker.register('/sw.js?v=33',{updateViaCache:'none'}).catch(function(){});}</script>
 </head>
 <body>
 <a class="skip" href="#view">Skip to content</a>
 <div id="app"><p class="loading">Loading Bweretsa Express...</p></div>
+<script>
+window.__bxResetApp = function() {
+  var done = function() { location.href = location.pathname + '?r=' + Date.now() + (location.hash || '#/'); };
+  var jobs = [];
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+    jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){ return Promise.all(rs.map(function(r){ return r.unregister(); })); }).catch(function(){}));
+  }
+  if (window.caches && caches.keys) {
+    jobs.push(caches.keys().then(function(ks){ return Promise.all(ks.map(function(k){ return caches.delete(k); })); }).catch(function(){}));
+  }
+  Promise.all(jobs).then(done, done);
+};
+setTimeout(function() {
+  if (window.__bxBooted) return;
+  var el = document.getElementById('app');
+  if (!el) return;
+  el.innerHTML = '<div style="max-width:420px;margin:48px auto;padding:24px;text-align:center;font-family:system-ui,sans-serif;background:#fff;border-radius:16px;box-shadow:0 6px 24px rgba(11,37,69,.08)">'
+    + '<h2 style="margin:0 0 8px;color:#0B2545">Taking longer than usual</h2>'
+    + '<p style="margin:0 0 18px;color:#475569;font-size:15px">Your connection may be slow or an old saved copy is stuck.</p>'
+    + '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">'
+    + '<button onclick="location.reload()" style="background:#FF7A00;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer">Try again</button>'
+    + '<button onclick="window.__bxResetApp()" style="background:#E2E8F0;color:#0B2545;border:0;border-radius:10px;padding:11px 18px;font-weight:700;cursor:pointer">Reset cache</button>'
+    + '</div></div>';
+}, 8000);
+</script>
 <noscript>Please turn on JavaScript to use Bweretsa Express.</noscript>
-<script type="module" src="js/app.js?v=32"></script>
+<script type="module" src="js/app.js?v=33"></script>
 </body>
 </html>

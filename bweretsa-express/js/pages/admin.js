@@ -1,12 +1,12 @@
 // Staff area, part 1: sign-in, dashboard, orders, products, categories, pricing, customers, reports, staff, settings, privacy.
 import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, fmtDateTime, isoDate, nextSaturday, toast, guard, confirmBox, modal, errMsg, can, isAdminRole,
-  STATUSES, STATUS_LABEL, PAY_LABEL, UNITS, AVAIL_LABEL, ROLE_LABEL, statusBadge, uploadPublic, removePublicFile, downloadCSV, fetchAll, debounce } from '../lib.js?v=32';
-import { setting, marketName, introVideo } from '../data.js?v=32';
-import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar } from './shared.js?v=32';
-import { friendly } from './public.js?v=32';
-import { mountChat } from '../chat.js?v=32';
-import { mergeCatalogue } from '../catalog.js?v=32';
-import { apiUrl } from '../config.js?v=32';
+  STATUSES, STATUS_LABEL, PAY_LABEL, UNITS, AVAIL_LABEL, ROLE_LABEL, statusBadge, uploadPublic, removePublicFile, downloadCSV, fetchAll, debounce } from '../lib.js?v=33';
+import { setting, marketName, introVideo } from '../data.js?v=33';
+import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar } from './shared.js?v=33';
+import { friendly } from './public.js?v=33';
+import { mountChat } from '../chat.js?v=33';
+import { mergeCatalogue } from '../catalog.js?v=33';
+import { apiUrl } from '../config.js?v=33';
 
 const note = (m) => h`<p class="small muted">${m}</p>`;
 const cName = (map, id) => (map[id] ? map[id].name : '(deleted customer)');
@@ -350,7 +350,7 @@ export async function customers(ctx) {
   const st = Object.fromEntries((stats.data || []).map((s) => [s.customer_id, s]));
   const q = (ctx.query.q || '').toLowerCase();
   const list = cs.filter((c) => !q || (c.name + ' ' + (c.email || '') + ' ' + (c.phone || '') + ' ' + c.customer_code).toLowerCase().includes(q));
-  const { levelInfo } = await import('../data.js?v=32');
+  const { levelInfo } = await import('../data.js?v=33');
   ctx.render(h`<div class="row between"><h1>Customers</h1><button class="btn ghost" id="exp">Export to CSV</button></div>
   <form id="sf" class="row" style="margin-bottom:12px"><input id="q" value="${ctx.query.q || ''}" placeholder="Search name, email, phone or ID" style="flex:1;min-width:200px"><button class="btn navy" type="submit">Search</button></form>
   <div class="tablewrap"><table><thead><tr><th>ID</th><th>Name</th><th>Contact</th><th class="num">Orders</th><th>Level</th><th>Last order</th><th>Status</th></tr></thead><tbody>

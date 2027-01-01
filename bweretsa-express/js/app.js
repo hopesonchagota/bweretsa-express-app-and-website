@@ -1,16 +1,16 @@
 // Bweretsa Express: starts the app, shows the menu, and moves between pages.
-import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js?v=32';
-import { loadPublicData, restorePublicData, setting, introVideo } from './data.js?v=32';
-import { SITE_NAME, TAGLINE, isNativeApp } from './config.js?v=32';
-import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js?v=32';
-import { applyTheme, openThemeModal } from './theme.js?v=32';
-import * as pub from './pages/public.js?v=32';
-import * as shop from './pages/shop.js?v=32';
-import * as acc from './pages/account.js?v=32';
-import * as adm from './pages/admin.js?v=32';
-import * as adm2 from './pages/admin2.js?v=32';
-import * as adm3 from './pages/admin3.js?v=32';
-import './chat.js?v=32';
+import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js?v=33';
+import { loadPublicData, restorePublicData, setting, introVideo } from './data.js?v=33';
+import { SITE_NAME, TAGLINE, isNativeApp } from './config.js?v=33';
+import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js?v=33';
+import { applyTheme, openThemeModal } from './theme.js?v=33';
+import * as pub from './pages/public.js?v=33';
+import * as shop from './pages/shop.js?v=33';
+import * as acc from './pages/account.js?v=33';
+import * as adm from './pages/admin.js?v=33';
+import * as adm2 from './pages/admin2.js?v=33';
+import * as adm3 from './pages/admin3.js?v=33';
+import './chat.js?v=33';
 
 const cameFrom = location.search + location.hash; // detect both PKCE (?code=) and hash email-verification links
 let verifyToasted = false;
@@ -240,33 +240,87 @@ function setupScreen(msg) {
     <p class="small muted">The step-by-step guide is in README.md.</p></div></div>`.toString();
 }
 
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), ms);
+    }),
+  ]);
+}
+
+function showBootError(msg) {
+  const el = $('#app');
+  if (!el) return;
+  el.innerHTML = h`<div class="wrap narrow" style="padding:40px 16px"><div class="card center">
+    <h2>Having trouble loading</h2>
+    <p class="muted">${msg || 'Your internet connection may be slow or an old saved version is stuck.'}</p>
+    <p style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+      <button type="button" class="btn" id="bootRetryBtn">Try again</button>
+      <button type="button" class="btn ghost" id="bootResetBtn">Reset cache &amp; reload</button>
+    </p>
+  </div></div>`.toString();
+  $('#bootRetryBtn')?.addEventListener('click', () => location.reload());
+  $('#bootResetBtn')?.addEventListener('click', async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch { /* ignore */ }
+    location.reload();
+  });
+}
+
 // ------------------------------------------------------------ start
 async function boot() {
+  window.__bxBooted = true;
   restorePublicData();
   applyTheme();
   if (!configured) { setupScreen('The app does not know your database yet.'); return; }
   state.offline = !navigator.onLine || !sb;
+  let publicSyncDone = false;
+  let bgPublicPromise = null;
   if (!state.offline) {
-    try { await loadPublicData(); }
-    catch (e) {
+    bgPublicPromise = loadPublicData().then(() => {
+      publicSyncDone = true;
+      state.offline = false;
+      applyTheme();
+      const ob = $('#offlineBanner'); if (ob) ob.hidden = true;
+    }).catch((e) => {
       console.warn('Starting in offline mode:', errMsg(e));
       state.offline = true;
-    }
+    });
+    try { await withTimeout(bgPublicPromise, 3500); } catch { /* render immediately; finish sync in background */ }
   }
   applyTheme();
   if (sb && !state.offline) {
     try {
-      const { data } = await sb.auth.getSession();
+      const { data } = await withTimeout(sb.auth.getSession(), 3000);
       state.session = data?.session || null;
-      await loadCustomer(); await loadNotifs();
+      if (state.session) {
+        await withTimeout(Promise.allSettled([loadCustomer(), loadNotifs()]), 3000);
+      }
     } catch (e) {
-      console.warn('Session skipped offline:', errMsg(e));
-      state.offline = true;
+      console.warn('Session skipped during slow start:', errMsg(e));
     }
   }
   renderShell();
   if (sb && !state.offline) listenNotifs();
   await route();
+  if (bgPublicPromise && !publicSyncDone) {
+    bgPublicPromise.then(() => {
+      if (publicSyncDone && hashParts().path === '/') {
+        renderShell();
+        route().catch(() => {});
+      }
+    }).catch(() => {});
+  }
   const pendingReset = (() => { try { return sessionStorage.getItem('bx_pending_reset') === '1'; } catch { return false; } })();
   const isRecovery = /type=recovery|#\/reset/.test(cameFrom) || (pendingReset && /[?&]code=/.test(cameFrom));
   if (isRecovery && state.session) {
@@ -335,7 +389,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('/sw.js?v=32', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=33', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;
@@ -345,4 +399,7 @@ async function boot() {
     });
   }
 }
-boot();
+boot().catch((e) => {
+  console.error('Boot failed:', e);
+  showBootError(errMsg(e));
+});

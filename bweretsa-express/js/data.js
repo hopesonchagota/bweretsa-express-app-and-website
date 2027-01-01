@@ -1,6 +1,6 @@
 // Loads shared reference data (settings, fares, markets...) and gives easy access to it.
-import { sb, state } from './lib.js?v=32';
-import { levelFor, orderFee } from './pricing.js?v=32';
+import { sb, state } from './lib.js?v=33';
+import { levelFor, orderFee } from './pricing.js?v=33';
 
 const PUBLIC_CACHE_KEY = 'bx_public_cache_v1';
 

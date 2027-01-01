@@ -1,6 +1,6 @@
 // Service worker: keeps the app files and core images on the phone so the app opens even without internet.
 // Change CACHE to a new number every time you publish updated app files.
-const CACHE = 'bx-v32';
+const CACHE = 'bx-v33';
 const ASSETS = [
   '/', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
   'icons/bweretsa-icon.jpg', 'icons/bweretsa-logo-full.jpg',

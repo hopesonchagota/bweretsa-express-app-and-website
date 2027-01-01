@@ -1,9 +1,9 @@
 // Staff area, part 2: trip planner, messages inbox, reviews and uploads, partners, discounts.
-import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, fmtDateTime, isoDate, nextSaturday, toast, guard, confirmBox, modal, can, isAdminRole, uploadPublic, removePublicFile, statusBadge, STATUS_LABEL } from '../lib.js?v=32';
-import { setting, marketName, fareMode, feeShare } from '../data.js?v=32';
-import { routeCosts, routeTypeFor, breakEven, shoppingList, ROUTE_NAMES } from '../pricing.js?v=32';
-import { stars } from './shared.js?v=32';
-import { mountChat } from '../chat.js?v=32';
+import { sb, state, h, raw, esc, $, $$, on, go, mwk, num, fmtDate, fmtDateTime, isoDate, nextSaturday, toast, guard, confirmBox, modal, can, isAdminRole, uploadPublic, removePublicFile, statusBadge, STATUS_LABEL } from '../lib.js?v=33';
+import { setting, marketName, fareMode, feeShare } from '../data.js?v=33';
+import { routeCosts, routeTypeFor, breakEven, shoppingList, ROUTE_NAMES } from '../pricing.js?v=33';
+import { stars } from './shared.js?v=33';
+import { mountChat } from '../chat.js?v=33';
 
 // ---------- trip planner ----------
 export async function trip(ctx) {
