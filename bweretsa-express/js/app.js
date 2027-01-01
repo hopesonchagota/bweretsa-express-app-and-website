@@ -3,6 +3,7 @@ import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue,
 import { loadPublicData, setting, introVideo } from './data.js';
 import { SITE_NAME, TAGLINE } from './config.js';
 import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js';
+import { applyTheme, openThemeModal } from './theme.js';
 import * as pub from './pages/public.js';
 import * as shop from './pages/shop.js';
 import * as acc from './pages/account.js';
@@ -71,7 +72,9 @@ function renderShell() {
       <button class="menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false">&#9776;</button>
       <nav class="nav" id="nav" aria-label="Main">
         ${links.map(([p, t]) => h`<a href="#${p}" data-p="${p}">${t}</a>`)}
-        <a href="#/cart" data-p="/cart" aria-label="Cart">&#128722; Cart<span class="badge-count" id="cartCount" ${cart.count() ? '' : 'hidden'}>${cart.count()}</span></a>
+        <a class="link-icon" href="#/cart" data-p="/cart" aria-label="Cart">&#128722; Cart<span class="badge-count" id="cartCount" ${cart.count() ? '' : 'hidden'}>${cart.count()}</span></a>
+        <a class="link-icon" href="#/stories" data-p="/stories" aria-label="Testimonials">&#11088; Testimonials</a>
+        <button class="link link-icon" id="themeBtn" type="button" aria-label="Theme and background" title="Change theme or background photo">&#127912; Theme</button>
         ${loggedIn ? h`
           <button class="link" id="bellBtn" aria-label="Notifications">&#128276;<span class="badge-count" id="bellCount" ${state.unread ? '' : 'hidden'}>${state.unread}</span></button>
           <a href="#/account/orders" data-p="/account/orders">My orders</a>
@@ -227,8 +230,10 @@ function setupScreen(msg) {
 
 // ------------------------------------------------------------ start
 async function boot() {
+  applyTheme();
   if (!configured || !sb) { setupScreen('The app does not know your database yet.'); return; }
   try { await loadPublicData(); } catch (e) { console.error(e); setupScreen('The database is not ready: ' + errMsg(e)); return; }
+  applyTheme();
   const { data } = await sb.auth.getSession();
   state.session = data.session;
   await loadCustomer(); await loadNotifs();
@@ -265,6 +270,7 @@ async function boot() {
   queue.flush();
   document.addEventListener('click', async (e) => {
     if (e.target.closest('#menuBtn')) { const n = $('#nav'); const open = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', open); }
+    else if (e.target.closest('#themeBtn')) { $('#nav')?.classList.remove('open'); openThemeModal(); }
     else if (e.target.closest('#logoutBtn')) { await acc.signOutFlow(); }
     else if (e.target.closest('#bellBtn')) { e.stopPropagation(); openBell(); }
     else if (e.target.closest('#enableNotifBannerBtn')) {
@@ -288,7 +294,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('sw.js?v=23', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('sw.js?v=27', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

@@ -50,12 +50,51 @@ export function calculator() {
 }
 export function bindCalculator() {}
 
+function testimonialsSection({ testimonials = [], reviews = [], gallery = [], rating = null } = {}) {
+  const hasAny = testimonials.length || reviews.length || gallery.length;
+  const shownReviews = testimonials.length >= 3 ? [] : reviews.slice(0, Math.max(0, 3 - testimonials.length));
+  return h`<section class="block" id="testimonialsSection">
+    <div class="row between">
+      <h2>Testimonials &amp; customer photos</h2>
+      <a href="#/stories">See all</a>
+    </div>
+    ${rating && rating.total > 0 ? h`<p class="small" style="margin-top:-6px">${stars(rating.average)} <b>${rating.average}</b> from ${rating.total} rating${rating.total == 1 ? '' : 's'}</p>` : ''}
+    ${hasAny ? h`
+      <div class="grid g3">
+        ${testimonials.map((t) => h`<article class="card testimonial-card">
+          ${t.image_url ? h`<img class="testimonial-photo" src="${t.image_url}" alt="${t.display_name}" loading="lazy">` : ''}
+          <div class="testimonial-body">
+            ${t.rating ? stars(t.rating) : ''}
+            ${t.quote ? h`<p>${t.quote}</p>` : ''}
+            <b>${t.display_name}</b>
+          </div>
+        </article>`)}
+        ${shownReviews.map((x) => h`<article class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b>${x.created_at ? h` <span class="small muted">${fmtDate(x.created_at)}</span>` : ''}</article>`)}
+      </div>
+      ${gallery.length ? h`<div class="grid g3" style="margin-top:14px">
+        ${gallery.map((g) => h`<figure class="card gallery-card">
+          <img class="testimonial-photo" src="${g.image_url}" alt="${g.title || 'Customer photo'}" loading="lazy">
+          ${(g.caption || g.title) ? h`<figcaption class="small muted">${g.caption || g.title}</figcaption>` : ''}
+        </figure>`)}
+      </div>` : ''}
+    ` : h`<div class="card">
+      <p style="margin-top:0">Stories and photos from happy customers will appear here soon.</p>
+      <div class="row">
+        <a class="btn ghost sm" href="#/stories">Open testimonials</a>
+        ${state.isStaff ? h`<a class="btn sm" href="#/admin/reviews">Add customer photo or testimonial</a>` : ''}
+      </div>
+    </div>`}
+  </section>`;
+}
+
 // ---------- home: welcome screen for visitors, dashboard for signed-in customers ----------
 export async function home(ctx) {
   if (state.session && state.customer) return dashboard(ctx);
-  const [prod, rev, rating, part] = await Promise.all([
+  const [prod, tes, rev, gal, rating, part] = await Promise.all([
     sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
+    sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
     sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
+    sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
     sb.from('public_rating').select('*').maybeSingle(),
     sb.from('partners').select('business_name').eq('show_publicly', true),
   ]);
@@ -63,8 +102,9 @@ export async function home(ctx) {
   const products = merged.products
     .filter((p) => p.availability !== 'out')
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
-    .slice(0, 12);
-  const reviews = rev.data || [], r = rating.data, partners = part.data || [];
+    .slice(0, 3);
+  const testimonials = tes.data || [], reviews = rev.data || [], gallery = gal.data || [];
+  const r = rating.data, partners = part.data || [];
   const v = introVideo();
   ctx.render(h`
   <section class="hero" style="margin:-18px -16px 0;padding-left:16px;padding-right:16px"><div class="hero-grid">
@@ -83,10 +123,10 @@ export async function home(ctx) {
     ${v ? h`<div style="margin-top:14px">${videoBlock(v)}</div>` : ''}
   </section>
   ${products.length ? h`<section class="block"><div class="row between"><h2>Featured products</h2><a href="#/shop">See all</a></div><div class="grid g3">${products.map(productCard)}</div></section>` : ''}
+  ${testimonialsSection({ testimonials, reviews, gallery, rating: r })}
   <section class="block"><div class="grid g2"><div>${calculator()}</div>
     <div class="card"><h3>Simple and direct</h3><p>We keep ordering simple. Pick what you need (or write a custom request), place your order in the app, and chat with us directly to finalize everything before we buy.</p>
     <p><b>No online payment.</b> You pay the business directly, outside the app.</p><p><a href="#/how">See the full step-by-step guide</a></p></div></div></section>
-  ${reviews.length ? h`<section class="block"><h2>What customers say</h2><div class="grid g3">${reviews.map((x) => h`<div class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b></div>`)}</div><p><a href="#/stories">More customer stories</a></p></section>` : ''}
   ${partners.length ? h`<section class="block"><h2>Businesses we serve</h2><p>${partners.map((p) => p.business_name).join(' · ')}</p></section>` : ''}`);
   bindVideo(ctx.view); bindCalculator(ctx.view); bindProductActions(ctx.view, products);
   ctx.onLeave(bindStickmanPlayers(ctx.view));
@@ -94,18 +134,22 @@ export async function home(ctx) {
 
 async function dashboard(ctx) {
   const c = state.customer;
-  const [cats, prod, ords, loy] = await Promise.all([
+  const [cats, prod, ords, loy, tes, rev, gal, rating] = await Promise.all([
     sb.from('categories').select('*').eq('active', true).order('sort'),
     sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
     sb.from('orders').select('*').eq('customer_id', c.id).not('status', 'in', '(delivered,paid,cancelled)').order('created_at', { ascending: false }).limit(3),
     sb.rpc('my_loyalty'),
+    sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+    sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
+    sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+    sb.from('public_rating').select('*').maybeSingle(),
   ]);
   const merged = mergeCatalogue(cats.error ? [] : (cats.data || []), prod.error ? [] : (prod.data || []));
   const categories = merged.categories;
   const products = merged.products
     .filter((p) => p.availability !== 'out')
     .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
-    .slice(0, 12);
+    .slice(0, 3);
   const active = ords.data || [], l = loy.data;
   const first = (c.name || '').split(' ')[0];
   ctx.render(h`<h1>Hello, ${first}</h1>
@@ -117,6 +161,7 @@ async function dashboard(ctx) {
   ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
   <div class="row between" style="margin-top:18px"><h2>Featured products</h2><a href="#/shop">See all</a></div>
   <div class="grid g3">${products.map(productCard)}</div>
+  ${testimonialsSection({ testimonials: tes.data || [], reviews: rev.data || [], gallery: gal.data || [], rating: rating.data })}
   <div class="card" style="margin-top:18px"><h3>Need help?</h3><p>Ask a question or report an order issue.</p><a class="btn ghost" href="#/account/messages">Chat with us</a> <a class="btn ghost" href="#/help">Help and questions</a></div>`);
   $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });
   bindProductActions(ctx.view, products);
@@ -169,11 +214,13 @@ export async function stories(ctx) {
     sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }),
   ]);
   const r = rating.data, reviews = rev.data || [], testimonials = tes.data || [], gallery = gal.data || [];
-  ctx.render(h`<h1>Customer stories</h1>
-  ${r && r.total > 0 ? h`<p style="font-size:1.2rem">${stars(r.average)} <b>${r.average}</b> average from ${r.total} rating${r.total == 1 ? '' : 's'}</p>` : h`<p class="muted">Ratings will appear here after customers rate their orders.</p>`}
-  ${testimonials.length ? h`<div class="grid g3">${testimonials.map((t) => h`<div class="card quote">${t.image_url ? h`<img class="thumb" src="${t.image_url}" alt="${t.display_name}" loading="lazy" style="margin-bottom:8px">` : ''}${t.rating ? stars(t.rating) : ''}<p>${t.quote || ''}</p><b>${t.display_name}</b></div>`)}</div>` : ''}
-  ${reviews.length ? h`<h2 style="margin-top:22px">Ratings and comments</h2><div class="grid g3">${reviews.map((x) => h`<div class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b> <span class="small muted">${fmtDate(x.created_at)}</span></div>`)}</div>` : ''}
-  ${gallery.length ? h`<h2 style="margin-top:22px">Gallery</h2><div class="grid g3">${gallery.map((g) => h`<figure style="margin:0"><img class="thumb" src="${g.image_url}" alt="${g.title || 'Gallery photo'}" loading="lazy"><figcaption class="small muted">${g.caption || g.title || ''}</figcaption></figure>`)}</div>` : ''}`);
+  const hasAny = testimonials.length || reviews.length || gallery.length;
+  ctx.render(h`<div class="row between"><h1 style="margin:0">Testimonials &amp; customer photos</h1>${state.isStaff ? h`<a class="btn sm" href="#/admin/reviews">+ Add testimonial or photo</a>` : ''}</div>
+  ${r && r.total > 0 ? h`<p style="font-size:1.15rem">${stars(r.average)} <b>${r.average}</b> average from ${r.total} rating${r.total == 1 ? '' : 's'}</p>` : h`<p class="muted">Customer ratings, testimonials, and delivery photos appear here after consent.</p>`}
+  ${testimonials.length ? h`<h2 style="margin-top:18px">Testimonials</h2><div class="grid g3">${testimonials.map((t) => h`<article class="card testimonial-card">${t.image_url ? h`<img class="testimonial-photo" src="${t.image_url}" alt="${t.display_name}" loading="lazy">` : ''}<div class="testimonial-body">${t.rating ? stars(t.rating) : ''}<p>${t.quote || ''}</p><b>${t.display_name}</b></div></article>`)}</div>` : ''}
+  ${gallery.length ? h`<h2 style="margin-top:22px">Past customer photos</h2><div class="grid g3">${gallery.map((g) => h`<figure class="card gallery-card"><img class="testimonial-photo" src="${g.image_url}" alt="${g.title || 'Customer photo'}" loading="lazy"><figcaption class="small muted">${g.caption || g.title || ''}</figcaption></figure>`)}</div>` : ''}
+  ${reviews.length ? h`<h2 style="margin-top:22px">Ratings and comments</h2><div class="grid g3">${reviews.map((x) => h`<article class="card quote">${stars(x.rating)}<p>${x.comment || ''}</p><b>${x.first_name}</b> <span class="small muted">${fmtDate(x.created_at)}</span></article>`)}</div>` : ''}
+  ${!hasAny ? h`<div class="card"><p>No customer testimonials or photos have been posted yet.${state.isStaff ? ' Tap the button above to upload your first customer story or delivery photo.' : ' Check back soon or rate your next order from My orders!'}</p></div>` : ''}`);
 }
 
 export async function partners(ctx) {
