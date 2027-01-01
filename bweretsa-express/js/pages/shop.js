@@ -3,6 +3,7 @@ import { sb, state, h, raw, esc, $, $$, on, go, num, fmtDate, toast, guard, cart
 import { setting, flag, marketName } from '../data.js';
 import { productCard, bindProductActions, itemsTable, statusText } from './shared.js';
 import { mergeCatalogue } from '../catalog.js';
+import { apiUrl } from '../config.js';
 
 async function loadCatalogue() {
   if (!sb || !navigator.onLine) return mergeCatalogue([], []);
@@ -117,7 +118,7 @@ async function notifyOwnerEmail(orderId) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const res = await fetch('/api/notify-order', {
+      const res = await fetch(apiUrl('/api/notify-order'), {
         method: 'POST',
         keepalive: true,
         headers: {

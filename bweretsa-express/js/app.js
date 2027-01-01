@@ -1,7 +1,7 @@
 // Bweretsa Express: starts the app, shows the menu, and moves between pages.
 import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js';
 import { loadPublicData, restorePublicData, setting, introVideo } from './data.js';
-import { SITE_NAME, TAGLINE } from './config.js';
+import { SITE_NAME, TAGLINE, isNativeApp } from './config.js';
 import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js';
 import { applyTheme, openThemeModal } from './theme.js';
 import * as pub from './pages/public.js';
@@ -315,7 +315,7 @@ async function boot() {
     else if (!e.target.closest('#notifPanel')) $('#notifPanel')?.remove();
   });
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; const b = $('#installBtn'); if (b) b.hidden = false; });
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !isNativeApp()) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -324,7 +324,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('/sw.js?v=29', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=30', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

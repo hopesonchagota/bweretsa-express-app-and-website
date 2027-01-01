@@ -11,3 +11,11 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_4CdACZXP2iyJZwCh-2JdcQ_hHY76f_T
 export const SITE_NAME = 'Bweretsa Express';
 export const TAGLINE = 'Shop. Order. Get it delivered.';
 export const SLOGAN = 'You place an order for me, I move, I deliver.';
+
+// Live Node.js backend used for email alerts when running inside the standalone Android APK.
+export const API_BASE_URL = 'https://bweretsa-express-api.onrender.com';
+export const isNativeApp = () => Boolean(
+  (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform())
+  || (typeof location !== 'undefined' && (location.protocol === 'capacitor:' || location.protocol === 'file:'))
+);
+export const apiUrl = (path) => (isNativeApp() ? `${API_BASE_URL}${path}` : path);

@@ -6,6 +6,7 @@ import { itemsTable, feeBreakdown, timeline, payInfo, loadOrderBundle, trackBar 
 import { friendly } from './public.js';
 import { mountChat } from '../chat.js';
 import { mergeCatalogue } from '../catalog.js';
+import { apiUrl } from '../config.js';
 
 const note = (m) => h`<p class="small muted">${m}</p>`;
 const cName = (map, id) => (map[id] ? map[id].name : '(deleted customer)');
@@ -51,7 +52,7 @@ export async function dashboard(ctx) {
     sb.from('orders').select('id', { count: 'exact', head: true }).in('status', ['confirmed', 'bought', 'on_the_way']),
     sb.from('orders').select('status,total_service_fee').gte('delivery_date', from).lte('delivery_date', today === from ? today : isoDate(new Date(monday.getTime() + 6 * 864e5))),
     sb.from('orders').select('*').order('created_at', { ascending: false }).limit(8),
-    fetch('/api/email-status').then(async (r) => (r.ok ? await r.json() : { serverMissing: r.status === 404, httpError: r.status })).catch(() => ({ serverMissing: true })),
+    fetch(apiUrl('/api/email-status')).then(async (r) => (r.ok ? await r.json() : { serverMissing: r.status === 404, httpError: r.status })).catch(() => ({ serverMissing: true })),
   ]);
   const pending = pend.data || [], wk = week.data || [], rec = recent.data || [];
   const serverMissing = Boolean(mailStat?.serverMissing);
@@ -80,7 +81,7 @@ export async function dashboard(ctx) {
     ${can('products') ? h`<a class="card" href="#/admin/products"><b>Products</b><br><span class="small muted">Add, edit or archive products.</span></a>` : ''}
     ${can('messages') ? h`<a class="card" href="#/admin/messages"><b>Messages</b><br><span class="small muted">Reply to customer questions.</span></a>` : ''}</div>`);
   $('#testEmailBtn', ctx.view)?.addEventListener('click', (e) => guard(e.target, async () => {
-    const res = await fetch('/api/test-email', {
+    const res = await fetch(apiUrl('/api/test-email'), {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + (state.session?.access_token || '') },
     });
@@ -182,7 +183,7 @@ export async function orderDetail(ctx) {
       let mailMsg = '';
       let mailType = 'success';
       try {
-        const res = await fetch('/api/notify-status', {
+        const res = await fetch(apiUrl('/api/notify-status'), {
           method: 'POST',
           keepalive: true,
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (state.session?.access_token || '') },

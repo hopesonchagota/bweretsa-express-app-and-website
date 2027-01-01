@@ -57,6 +57,26 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(express.json({ limit: '32kb' }));
 
+// Allow the standalone Capacitor Android app (and same-origin web app) to reach /api/* email endpoints.
+const ALLOWED_API_ORIGINS = new Set([
+  'https://bweretsa-express-api.onrender.com',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+]);
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && (ALLOWED_API_ORIGINS.has(origin) || /^http:\/\/localhost:\d+$/.test(origin))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 // Keep only the last few outbound email statuses in memory (no secrets or customer PII).
 let lastEmail = null;
 const recentEmails = [];
