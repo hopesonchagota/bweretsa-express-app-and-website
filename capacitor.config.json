@@ -2,7 +2,6 @@
   "appId": "com.bweretsa.express",
   "appName": "Bweretsa Express",
   "webDir": "bweretsa-express",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   },

@@ -14,7 +14,8 @@ permissions:
 
 jobs:
   build-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,8 +31,25 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure pre-installed Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "Using Android SDK at: $SDK_DIR"
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          fi
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Stage runtime web files for APK
         run: |
@@ -46,21 +64,26 @@ jobs:
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
             cfg.webDir = 'www-apk';
+            delete cfg.bundledWebRuntime;
             fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2) + '\n');
           "
 
       - name: Install Capacitor (for APK build only)
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+        run: |
+          npm install --no-save --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
 
       - name: Generate Android project
         run: |
           rm -rf android
           npx cap add android
           npx cap sync android
+          printf 'sdk.dir=%s\n' "$ANDROID_SDK_ROOT" > android/local.properties
 
       - name: Generate Bweretsa Express app icons
         run: |
-          python3 -m pip install --quiet pillow
+          if ! python3 -c "import PIL" 2>/dev/null; then
+            python3 -m pip install --quiet --break-system-packages pillow 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          fi
           python3 - <<'PY'
           import os
           from PIL import Image, ImageDraw
@@ -86,18 +109,15 @@ jobs:
               out_dir = os.path.join(res_dir, folder)
               os.makedirs(out_dir, exist_ok=True)
 
-              # Legacy square launcher icon
               sq = src.resize((legacy_px, legacy_px), Image.LANCZOS)
               sq.save(os.path.join(out_dir, 'ic_launcher.png'))
 
-              # Legacy circular launcher icon
               mask = Image.new('L', (legacy_px, legacy_px), 0)
               ImageDraw.Draw(mask).ellipse((0, 0, legacy_px - 1, legacy_px - 1), fill=255)
               rnd = Image.new('RGBA', (legacy_px, legacy_px), (0, 0, 0, 0))
               rnd.paste(sq, (0, 0), mask)
               rnd.save(os.path.join(out_dir, 'ic_launcher_round.png'))
 
-              # Adaptive icon foreground (centered at 68% with navy background)
               inner = int(fg_px * 0.68)
               fg = Image.new('RGBA', (fg_px, fg_px), navy)
               logo_fg = src.resize((inner, inner), Image.LANCZOS)
@@ -105,7 +125,6 @@ jobs:
               fg.paste(logo_fg, (offset, offset), logo_fg)
               fg.save(os.path.join(out_dir, 'ic_launcher_foreground.png'))
 
-          # Match adaptive icon background color to #0B2545
           bg_xml = os.path.join(res_dir, 'values', 'ic_launcher_background.xml')
           os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
           with open(bg_xml, 'w', encoding='utf-8') as f:
