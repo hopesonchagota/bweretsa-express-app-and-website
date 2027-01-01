@@ -1,38 +1,73 @@
-// Service worker: keeps the app files on the phone so the app opens offline.
-// Change CACHE to a new number (bx-v2, bx-v3...) every time you upload new app files.
-const CACHE = 'bx-v28';
-const ASSETS = ['./', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
+// Service worker: keeps the app files and core images on the phone so the app opens even without internet.
+// Change CACHE to a new number every time you publish updated app files.
+const CACHE = 'bx-v29';
+const ASSETS = [
+  '/', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
   'icons/bweretsa-icon.jpg', 'icons/bweretsa-logo-full.jpg',
-  'js/app.js', 'js/lib.js', 'js/data.js', 'js/pricing.js', 'js/config.js', 'js/chat.js', 'js/stickman.js', 'js/notify.js', 'js/catalog.js', 'js/theme.js',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
+  'products/cat-agri.jpg', 'products/cat-audio.jpg', 'products/cat-fashion.jpg',
+  'products/cat-food.jpg', 'products/cat-house.jpg', 'products/cat-student.jpg',
+  'products/tomatoes-real.jpg', 'products/cooking-oil.jpg', 'products/irish-potatoes-real.jpg',
+  'js/app.js', 'js/lib.js', 'js/data.js', 'js/pricing.js', 'js/config.js',
+  'js/chat.js', 'js/stickman.js', 'js/notify.js', 'js/catalog.js', 'js/theme.js',
   'js/pages/shared.js', 'js/pages/public.js', 'js/pages/shop.js', 'js/pages/account.js',
-  'js/pages/admin.js', 'js/pages/admin2.js', 'js/pages/admin3.js'];
+  'js/pages/admin.js', 'js/pages/admin2.js', 'js/pages/admin3.js',
+];
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => Promise.allSettled(ASSETS.map((a) => c.add(a)))).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => Promise.allSettled(ASSETS.map((a) => c.add(a))))
+      .then(() => self.skipWaiting())
+  );
 });
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
 });
+
 self.addEventListener('fetch', (e) => {
-  const req = e.request; const url = new URL(req.url);
+  const req = e.request;
+  const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+
   const isCode = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/i.test(url.pathname) || url.pathname === '/';
   if (isCode) {
-    // Network-first for app code & HTML so phones always receive the latest version immediately
+    // Network-first when online; instant cached shell when offline (ignoring ?v= query strings).
     e.respondWith(
       fetch(req).then((res) => {
-        if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
         return res;
-      }).catch(() => caches.match(req).then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined)))
+      }).catch(() =>
+        caches.match(req, { ignoreSearch: true })
+          .then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html', { ignoreSearch: true }) : undefined))
+      )
     );
     return;
   }
-  // Cache-first with background refresh for images/icons
-  e.respondWith(caches.match(req).then((hit) => {
-    const net = fetch(req).then((res) => { if (res && res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; })
-      .catch(() => hit);
-    return hit || net;
-  }));
+
+  // Cache-first with background refresh for images/icons (so browsing works smoothly offline).
+  e.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((hit) => {
+      const net = fetch(req).then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => hit);
+      return hit || net;
+    })
+  );
 });
+
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   const link = (e.notification.data && e.notification.data.link) || '#/account/notifications';

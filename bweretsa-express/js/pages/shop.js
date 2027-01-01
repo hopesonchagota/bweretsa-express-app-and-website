@@ -5,11 +5,16 @@ import { productCard, bindProductActions, itemsTable, statusText } from './share
 import { mergeCatalogue } from '../catalog.js';
 
 async function loadCatalogue() {
-  const [c, p] = await Promise.all([
-    sb.from('categories').select('*').eq('active', true).order('sort'),
-    sb.from('products').select('*').eq('active', true).order('sort').order('name'),
-  ]);
-  return mergeCatalogue(c.error ? [] : (c.data || []), p.error ? [] : (p.data || []));
+  if (!sb || !navigator.onLine) return mergeCatalogue([], []);
+  try {
+    const [c, p] = await Promise.all([
+      sb.from('categories').select('*').eq('active', true).order('sort'),
+      sb.from('products').select('*').eq('active', true).order('sort').order('name'),
+    ]);
+    return mergeCatalogue(c.error ? [] : (c.data || []), p.error ? [] : (p.data || []));
+  } catch {
+    return mergeCatalogue([], []);
+  }
 }
 
 async function renderCatalogue(ctx, catId) {

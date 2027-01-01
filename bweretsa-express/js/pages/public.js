@@ -90,14 +90,19 @@ function testimonialsSection({ testimonials = [], reviews = [], gallery = [], ra
 // ---------- home: welcome screen for visitors, dashboard for signed-in customers ----------
 export async function home(ctx) {
   if (state.session && state.customer) return dashboard(ctx);
-  const [prod, tes, rev, gal, rating, part] = await Promise.all([
-    sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
-    sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
-    sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
-    sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
-    sb.from('public_rating').select('*').maybeSingle(),
-    sb.from('partners').select('business_name').eq('show_publicly', true),
-  ]);
+  let prod = { data: [] }, tes = { data: [] }, rev = { data: [] }, gal = { data: [] }, rating = { data: null }, part = { data: [] };
+  if (sb && navigator.onLine && !state.offline) {
+    try {
+      [prod, tes, rev, gal, rating, part] = await Promise.all([
+        sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
+        sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+        sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
+        sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+        sb.from('public_rating').select('*').maybeSingle(),
+        sb.from('partners').select('business_name').eq('show_publicly', true),
+      ]);
+    } catch { /* offline fallback uses bundled catalogue */ }
+  }
   const merged = mergeCatalogue([], prod.error ? [] : (prod.data || []));
   const products = merged.products
     .filter((p) => p.availability !== 'out')
@@ -134,16 +139,21 @@ export async function home(ctx) {
 
 async function dashboard(ctx) {
   const c = state.customer;
-  const [cats, prod, ords, loy, tes, rev, gal, rating] = await Promise.all([
-    sb.from('categories').select('*').eq('active', true).order('sort'),
-    sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
-    sb.from('orders').select('*').eq('customer_id', c.id).not('status', 'in', '(delivered,paid,cancelled)').order('created_at', { ascending: false }).limit(3),
-    sb.rpc('my_loyalty'),
-    sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
-    sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
-    sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
-    sb.from('public_rating').select('*').maybeSingle(),
-  ]);
+  let cats = { data: [] }, prod = { data: [] }, ords = { data: [] }, loy = { data: null }, tes = { data: [] }, rev = { data: [] }, gal = { data: [] }, rating = { data: null };
+  if (sb && navigator.onLine && !state.offline) {
+    try {
+      [cats, prod, ords, loy, tes, rev, gal, rating] = await Promise.all([
+        sb.from('categories').select('*').eq('active', true).order('sort'),
+        sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
+        sb.from('orders').select('*').eq('customer_id', c.id).not('status', 'in', '(delivered,paid,cancelled)').order('created_at', { ascending: false }).limit(3),
+        sb.rpc('my_loyalty'),
+        sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+        sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
+        sb.from('gallery').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
+        sb.from('public_rating').select('*').maybeSingle(),
+      ]);
+    } catch { /* offline fallback uses bundled catalogue */ }
+  }
   const merged = mergeCatalogue(cats.error ? [] : (cats.data || []), prod.error ? [] : (prod.data || []));
   const categories = merged.categories;
   const products = merged.products

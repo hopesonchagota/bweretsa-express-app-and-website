@@ -2,6 +2,25 @@
 import { sb, state } from './lib.js';
 import { levelFor, orderFee } from './pricing.js';
 
+const PUBLIC_CACHE_KEY = 'bx_public_cache_v1';
+
+export function restorePublicData() {
+  try {
+    const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return false;
+    if (saved.settings) state.settings = saved.settings;
+    if (Array.isArray(saved.markets)) state.markets = saved.markets;
+    if (saved.fares) state.fares = saved.fares;
+    if (Array.isArray(saved.levels)) state.levels = saved.levels;
+    if (Array.isArray(saved.catalog)) state.catalog = saved.catalog;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function loadPublicData() {
   const [s, m, f, l, c] = await Promise.all([
     sb.from('settings').select('*'),
@@ -16,6 +35,15 @@ export async function loadPublicData() {
   state.fares = Object.fromEntries(f.data.map((r) => [r.leg, { cheap: Number(r.cheap), normal: Number(r.normal), label: r.label }]));
   state.levels = l.data.map((x) => ({ ...x, min_orders: Number(x.min_orders), discount_percent: Number(x.discount_percent) }));
   state.catalog = c.data;
+  try {
+    localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify({
+      settings: state.settings,
+      markets: state.markets,
+      fares: state.fares,
+      levels: state.levels,
+      catalog: state.catalog,
+    }));
+  } catch { /* ignore quota issues */ }
 }
 export const setting = (k, d = '') => (state.settings[k] !== undefined && state.settings[k] !== null ? state.settings[k] : d);
 export const flag = (k, d = 'off') => setting(k, d) === 'on';

@@ -1,6 +1,6 @@
 // Bweretsa Express: starts the app, shows the menu, and moves between pages.
 import { sb, state, configured, h, raw, esc, $, $$, go, hashParts, toast, queue, errMsg, fmtDateTime, cart, can } from './lib.js';
-import { loadPublicData, setting, introVideo } from './data.js';
+import { loadPublicData, restorePublicData, setting, introVideo } from './data.js';
 import { SITE_NAME, TAGLINE } from './config.js';
 import { notifPermission, requestPhoneNotifs, showPopupNotif, shouldPromptBanner, dismissPromptBanner } from './notify.js';
 import { applyTheme, openThemeModal } from './theme.js';
@@ -85,6 +85,7 @@ function renderShell() {
       </nav>
     </div></header>
     ${banner ? h`<div class="banner" role="status">${banner}</div>` : ''}
+    <div class="banner" id="offlineBanner" role="status" ${state.offline ? '' : 'hidden'} style="background:#1e293b;color:#f8fafc;font-weight:600;font-size:.86rem">Offline mode &mdash; you can browse products, change your theme, and build your order. It will sync once you're back online.</div>
     ${loggedIn && shouldPromptBanner() ? h`<div class="banner" id="notifBanner" role="region" aria-label="Enable notifications" style="background:#FFF1D6;color:#0B2545;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap">
       <span>&#128276; Allow pop-up alerts while open (order &amp; reply emails also arrive when closed)</span>
       <button type="button" class="btn sm" id="enableNotifBannerBtn">Allow notifications</button>
@@ -230,14 +231,30 @@ function setupScreen(msg) {
 
 // ------------------------------------------------------------ start
 async function boot() {
+  restorePublicData();
   applyTheme();
-  if (!configured || !sb) { setupScreen('The app does not know your database yet.'); return; }
-  try { await loadPublicData(); } catch (e) { console.error(e); setupScreen('The database is not ready: ' + errMsg(e)); return; }
+  if (!configured) { setupScreen('The app does not know your database yet.'); return; }
+  state.offline = !navigator.onLine || !sb;
+  if (!state.offline) {
+    try { await loadPublicData(); }
+    catch (e) {
+      console.warn('Starting in offline mode:', errMsg(e));
+      state.offline = true;
+    }
+  }
   applyTheme();
-  const { data } = await sb.auth.getSession();
-  state.session = data.session;
-  await loadCustomer(); await loadNotifs();
-  renderShell(); listenNotifs();
+  if (sb && !state.offline) {
+    try {
+      const { data } = await sb.auth.getSession();
+      state.session = data?.session || null;
+      await loadCustomer(); await loadNotifs();
+    } catch (e) {
+      console.warn('Session skipped offline:', errMsg(e));
+      state.offline = true;
+    }
+  }
+  renderShell();
+  if (sb && !state.offline) listenNotifs();
   await route();
   const pendingReset = (() => { try { return sessionStorage.getItem('bx_pending_reset') === '1'; } catch { return false; } })();
   const isRecovery = /type=recovery|#\/reset/.test(cameFrom) || (pendingReset && /[?&]code=/.test(cameFrom));
@@ -249,25 +266,38 @@ async function boot() {
     toast('Your email is verified. Welcome!', 'success');
   }
 
-  sb.auth.onAuthStateChange(async (event, session) => {
-    if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
-    state.session = session; welcomeChecked = false;
-    await loadCustomer(); await loadNotifs(); listenNotifs(); renderShell();
-    if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && isRecovery)) {
-      try { sessionStorage.removeItem('bx_pending_reset'); } catch { /* ignore */ }
-      go('/reset');
-      return;
-    }
-    if (event === 'SIGNED_IN' && !isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
-      verifyToasted = true;
-      toast('Your email is verified. Welcome!', 'success');
-    }
-    await route();
-  });
+  if (sb) {
+    sb.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') return;
+      state.session = session; welcomeChecked = false;
+      try { await loadCustomer(); await loadNotifs(); listenNotifs(); } catch { /* ignore offline */ }
+      renderShell();
+      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && isRecovery)) {
+        try { sessionStorage.removeItem('bx_pending_reset'); } catch { /* ignore */ }
+        go('/reset');
+        return;
+      }
+      if (event === 'SIGNED_IN' && !isRecovery && /type=signup|type=email|type=magiclink|[?&]code=/.test(cameFrom) && !verifyToasted) {
+        verifyToasted = true;
+        toast('Your email is verified. Welcome!', 'success');
+      }
+      await route();
+    });
+  }
   window.addEventListener('hashchange', route);
   window.addEventListener('cartchange', updateBadges);
-  window.addEventListener('online', () => queue.flush());
-  queue.flush();
+  window.addEventListener('offline', () => {
+    state.offline = true;
+    const ob = $('#offlineBanner'); if (ob) ob.hidden = false;
+  });
+  window.addEventListener('online', async () => {
+    state.offline = !sb;
+    const ob = $('#offlineBanner'); if (ob) ob.hidden = !state.offline;
+    if (sb) {
+      try { await loadPublicData(); applyTheme(); await queue.flush(); } catch { /* retry next time */ }
+    }
+  });
+  if (sb && navigator.onLine) queue.flush();
   document.addEventListener('click', async (e) => {
     if (e.target.closest('#menuBtn')) { const n = $('#nav'); const open = n.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', open); }
     else if (e.target.closest('#themeBtn')) { $('#nav')?.classList.remove('open'); openThemeModal(); }
@@ -294,7 +324,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('/sw.js?v=28', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=29', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;
