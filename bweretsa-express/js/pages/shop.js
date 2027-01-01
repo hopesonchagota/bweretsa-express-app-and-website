@@ -20,16 +20,75 @@ async function loadCatalogue() {
 
 async function renderCatalogue(ctx, catId) {
   const { categories, products } = await loadCatalogue();
-  const list = catId ? products.filter((p) => p.category_id === catId) : products;
+  const initialQ = (ctx.query.q || '').trim();
   const cat = categories.find((c) => c.id === catId);
-  ctx.render(h`<h1>${cat ? cat.name : 'Shop'}</h1>
-  <div class="chips"><a class="chip ${catId ? '' : 'active'}" href="#/shop">All products</a>${categories.map((c) => h`<a class="chip ${c.id === catId ? 'active' : ''}" href="#/shop/c/${c.id}">${c.name}</a>`)}</div>
-  <form id="sf" class="row" style="margin:8px 0 14px"><input id="q" type="search" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn navy" type="submit">Search</button></form>
-  ${!catId && categories.length ? h`<div class="grid g3" style="margin-bottom:18px">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="${c.name}">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
-  ${list.length ? h`<div class="grid g3">${list.map(productCard)}</div>` : h`<div class="card center"><p>No products in this category yet. You can still <a href="#/cart">request an item</a> by name.</p></div>`}
-  <p class="center" style="margin-top:20px"><a class="btn" href="#/cart">View my order (${cart.count()})</a></p>`);
-  $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });
-  bindProductActions(ctx.view, products);
+
+  const draw = (qText = initialQ) => {
+    const q = qText.trim();
+    const ql = q.toLowerCase();
+    const base = catId ? products.filter((p) => p.category_id === catId) : products;
+    const list = q ? base.filter((p) => (p.name + ' ' + (p.description || '')).toLowerCase().includes(ql)) : base;
+    ctx.render(h`<h1>${cat ? cat.name : 'Shop'}</h1>
+    <form id="sf" class="row" style="margin:0 0 14px">
+      <input id="q" type="search" value="${q}" placeholder="Search all products..." aria-label="Search products" style="flex:1;min-width:190px">
+      <button class="btn navy" type="submit">Search</button>
+      ${q ? h`<button class="btn ghost sm" type="button" id="clrQ">Clear</button>` : ''}
+    </form>
+
+    <section id="shopCategories" style="margin-bottom:18px">
+      <div class="row between" style="margin-bottom:8px"><h2 style="margin:0">Categories</h2>${catId ? h`<a href="#/shop">All categories</a>` : ''}</div>
+      <div class="chips" style="margin-bottom:10px">
+        <a class="chip ${catId ? '' : 'active'}" href="#/shop">All products</a>
+        ${categories.map((c) => h`<a class="chip ${c.id === catId ? 'active' : ''}" href="#/shop/c/${c.id}">${c.name}</a>`)}
+      </div>
+      ${!catId && !q && categories.length ? h`<div class="grid g3">${categories.map((c) => h`<a class="card catcard" href="#/shop/c/${c.id}">${c.image_url ? h`<img src="${c.image_url}" alt="${c.name}">` : h`<span style="font-size:1.8rem">&#128717;</span>`}<span>${c.name}</span></a>`)}</div>` : ''}
+    </section>
+
+    <section id="shopProducts">
+      <div class="row between" style="margin-bottom:8px">
+        <h2 style="margin:0">${q ? `Results for "${q}"` : cat ? cat.name : 'All products'}</h2>
+        <span class="small muted">${list.length} item${list.length === 1 ? '' : 's'}</span>
+      </div>
+      ${list.length ? h`<div class="grid g3">${list.map(productCard)}</div>`
+        : h`<div class="card center"><p>${q ? `No products found for "${q}".` : 'No products in this category yet.'} You can customize your order right below.</p>${q ? h`<button class="btn sm" type="button" id="reqSearched">Add "${q}" as custom order</button>` : ''}</div>`}
+    </section>
+
+    <section class="card" id="shopCustomOrder" style="margin-top:22px;border:2px solid var(--orange)">
+      <h2 style="margin:0 0 4px">Customize your order</h2>
+      <p class="small muted" style="margin:0 0 12px">Need something not included in the categories above? Type it here and add it straight to your cart.</p>
+      <form id="shopCf" class="field-row">
+        <div><label for="scn">Item name</label><input id="scn" value="${!list.length && q ? q : ''}" placeholder="e.g. Green maize, soap, cables" required></div>
+        <div><label for="scq">Quantity</label><input id="scq" type="number" min="0.5" step="0.5" value="1" required></div>
+        <div><label for="scu">Unit</label><select id="scu">${UNITS.map((u) => `<option>${u}</option>`).joinRaw()}</select></div>
+        <div><label for="scm">Where to buy</label><select id="scm"><option value="">Not sure</option>${state.markets.map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).joinRaw()}</select></div>
+        <div style="align-self:end"><button class="btn" type="submit">Add to cart</button></div>
+      </form>
+    </section>
+
+    <p class="center" style="margin-top:18px"><a class="btn navy" href="#/cart">Open Cart (${cart.count()})</a></p>`);
+
+    $('#sf', ctx.view)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      draw($('#q', ctx.view).value);
+    });
+    $('#clrQ', ctx.view)?.addEventListener('click', () => draw(''));
+    $('#reqSearched', ctx.view)?.addEventListener('click', () => {
+      cart.add({ name: q, unit: 'piece', qty: 1, note: 'Custom order (not in categories)' });
+      toast(`${q} added to your cart.`, 'success');
+      draw(q);
+    });
+    $('#shopCf', ctx.view)?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('#scn', ctx.view).value.trim();
+      if (!name) return;
+      cart.add({ name, qty: Number($('#scq', ctx.view).value) || 1, unit: $('#scu', ctx.view).value, market: $('#scm', ctx.view).value, note: 'Custom order' });
+      toast(`${name} added to your cart.`, 'success');
+      draw(q);
+    });
+    bindProductActions(ctx.view, products);
+  };
+
+  draw(initialQ);
 }
 export const shop = (ctx) => renderCatalogue(ctx, null);
 export const category = (ctx) => renderCatalogue(ctx, ctx.params.id);
@@ -37,11 +96,11 @@ export const category = (ctx) => renderCatalogue(ctx, ctx.params.id);
 export async function product(ctx) {
   const { categories, products } = await loadCatalogue();
   const p = products.find((x) => x.id === ctx.params.id);
-  if (!p || !p.active) { ctx.render(h`<div class="card center"><h2>Product not found</h2><a class="btn" href="#/shop">Back to the catalogue</a></div>`); return; }
+  if (!p || !p.active) { ctx.render(h`<div class="card center"><h2>Product not found</h2><a class="btn" href="#/shop">Back to Shop</a></div>`); return; }
   const cat = p.category_id ? categories.find((c) => c.id === p.category_id) : null;
   const rel = p.category_id ? products.filter((x) => x.category_id === p.category_id && x.id !== p.id).slice(0, 3) : [];
   const out = p.availability === 'out';
-  ctx.render(h`<p><a href="#/shop">&larr; Back to the catalogue</a></p>
+  ctx.render(h`<p><a href="#/shop">&larr; Back to Shop</a></p>
   <div class="grid g2"><div>${p.image_url ? h`<img class="thumb" src="${p.image_url}" alt="${p.name}" style="aspect-ratio:1/1">` : h`<div class="noimg" style="height:260px;border-radius:12px" aria-hidden="true">&#128722;</div>`}</div>
   <div class="card"><h1>${p.name}</h1>
     <p><span class="badge av-${p.availability}">${AVAIL_LABEL[p.availability]}</span> ${cat ? h`<span class="pill">${cat.name}</span>` : ''}</p>
@@ -55,51 +114,113 @@ export async function product(ctx) {
   on(ctx.view, 'click', '.qty [data-d]', (e, b) => { const i = $('#qty'); i.value = Math.max(0.5, (Number(i.value) || 1) + Number(b.dataset.d)); });
   $('#add')?.addEventListener('click', () => {
     cart.add({ product_id: p.is_catalog ? null : p.id, name: p.name, unit: p.unit || 'piece', qty: Number($('#qty').value) || 1, market: p.market || '', image: p.image_url || '' });
-    toast(`${p.name} added to your order.`, 'success');
+    toast(`${p.name} added to your cart.`, 'success');
   });
   bindProductActions(ctx.view, rel);
 }
 
 export async function search(ctx) {
   const q = (ctx.query.q || '').trim();
-  const recent = JSON.parse(localStorage.getItem('bx_recent') || '[]');
-  const { products } = await loadCatalogue();
-  const ql = q.toLowerCase();
-  const found = q ? products.filter((p) => (p.name + ' ' + (p.description || '')).toLowerCase().includes(ql)) : [];
-  if (q) localStorage.setItem('bx_recent', JSON.stringify([q, ...recent.filter((r) => r !== q)].slice(0, 6)));
-  ctx.render(h`<h1>Search</h1>
-  <form id="sf" class="row"><input id="q" type="search" value="${q}" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn" type="submit">Search</button></form>
-  ${!q ? h`${recent.length ? h`<h3 style="margin-top:16px">Recent searches</h3><div class="chips">${recent.map((r) => h`<a class="chip" href="#/search?q=${encodeURIComponent(r)}">${r}</a>`)}</div>` : h`<p class="muted" style="margin-top:14px">Type a product name to search.</p>`}`
-    : found.length ? h`<p class="muted" style="margin-top:12px">${found.length} result${found.length === 1 ? '' : 's'} for "${q}"</p><div class="grid g3">${found.map(productCard)}</div>`
-    : h`<div class="card" style="margin-top:14px"><h3>No results for "${q}"</h3><p>We can still try to find it for you. Add it as a request and the business will confirm.</p><button class="btn" id="req">Request "${q}"</button> <a class="btn ghost" href="#/shop">Browse all products</a></div>`}`);
-  $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });
-  $('#req')?.addEventListener('click', () => { cart.add({ name: q, unit: 'piece', qty: 1, note: 'Requested item (not in the catalogue)' }); toast('Added as a request.', 'success'); go('/cart'); });
-  bindProductActions(ctx.view, products);
+  go(q ? '/shop?q=' + encodeURIComponent(q) : '/shop');
 }
 
 export async function cartPage(ctx) {
   const draw = () => {
     const items = cart.get();
-    ctx.render(h`<h1>My order</h1>
+    const c = state.customer;
+    const collection = flag('collection_enabled');
+    const markets = [...new Set(items.map((i) => i.market).filter(Boolean))];
+
+    ctx.render(h`<h1>My orders</h1>
+    <p class="small muted" style="margin-top:-8px">Your cart — orders you have not confirmed or sent yet.</p>
+
     ${items.length ? h`<div class="grid" style="gap:10px">${items.map((i) => h`<div class="card row between" data-k="${i.key}">
       <div style="flex:1;min-width:180px"><b>${i.name}</b><br><span class="small muted">${i.unit}${i.market ? ' · ' + marketName(i.market) : ''}</span>
         <input class="note" placeholder="Note for this item (optional)" value="${i.note}" aria-label="Note for ${i.name}" style="margin-top:6px"></div>
-      <div class="qty"><button data-d="-1" aria-label="Less">&minus;</button><input class="q" type="number" min="0.5" step="0.5" value="${i.qty}" aria-label="Quantity of ${i.name}"><button data-d="1" aria-label="More">+</button></div>
-      <button class="btn ghost sm" data-rm>Remove</button></div>`)}</div>
-      <p class="center" style="margin-top:18px"><a class="btn ghost" href="#/shop">Add more items</a> <a class="btn" href="#/review">Review order</a></p>`
-      : h`<div class="card center"><h3>Your order is empty</h3><p>Browse our products and add what you need.</p><a class="btn" href="#/shop">Browse products</a></div>`}
-    <details class="card" style="margin-top:18px"><summary><b>Request an item that is not in the catalogue</b></summary>
-      <form id="cf" class="field-row"><div><label for="cn">Item name</label><input id="cn" required></div>
-      <div><label for="cq">Quantity</label><input id="cq" type="number" min="0.5" step="0.5" value="1" required></div>
-      <div><label for="cu">Unit</label><select id="cu">${UNITS.map((u) => `<option>${u}</option>`).joinRaw()}</select></div>
-      <div><label for="cm">Where to buy</label><select id="cm"><option value="">Not sure</option>${state.markets.map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).joinRaw()}</select></div>
-      <div style="align-self:end"><button class="btn navy" type="submit">Add to my order</button></div></form></details>`);
-    $('#cf')?.addEventListener('submit', (e) => {
+      <div class="qty"><button type="button" data-d="-1" aria-label="Less">&minus;</button><input class="q" type="number" min="0.5" step="0.5" value="${i.qty}" aria-label="Quantity of ${i.name}"><button type="button" data-d="1" aria-label="More">+</button></div>
+      <button type="button" class="btn ghost sm" data-rm>Remove</button></div>`)}</div>
+      <p style="margin-top:12px"><a class="btn ghost sm" href="#/shop">+ Add more from Shop</a></p>`
+      : h`<div class="card center"><h3>Your cart is empty</h3><p>Open Shop to pick items, or add a custom order below.</p><a class="btn" href="#/shop">Open Shop</a></div>`}
+
+    <section class="card" style="margin-top:18px;border:2px solid var(--orange)">
+      <h2 style="margin:0 0 4px">Add order not included in the categories</h2>
+      <p class="small muted" style="margin:0 0 10px">Type anything you need that was not listed in Shop.</p>
+      <form id="cf" class="field-row">
+        <div><label for="cn">Item name</label><input id="cn" placeholder="e.g. Green maize, soap, cables" required></div>
+        <div><label for="cq">Quantity</label><input id="cq" type="number" min="0.5" step="0.5" value="1" required></div>
+        <div><label for="cu">Unit</label><select id="cu">${UNITS.map((u) => `<option>${u}</option>`).joinRaw()}</select></div>
+        <div><label for="cm">Where to buy</label><select id="cm"><option value="">Not sure</option>${state.markets.map((m) => `<option value="${esc(m.key)}">${esc(m.name)}</option>`).joinRaw()}</select></div>
+        <div style="align-self:end"><button class="btn navy" type="submit">Add to my order</button></div>
+      </form>
+    </section>
+
+    ${items.length ? (state.session && c ? h`
+      <form class="card" id="sendOrderForm" style="margin-top:18px">
+        <h2 style="margin:0 0 6px">Delivery details &amp; send order</h2>
+        <p class="small muted" style="margin-top:0">Name: <b>${c.name}</b> &middot; Phone: <b>${c.phone || 'not set'}</b> &middot; <a href="#/account/profile/edit">Edit</a></p>
+        ${collection ? h`<label>How do you want to receive it?</label><label class="check"><input type="radio" name="ct" value="delivery" checked> Delivery</label><label class="check"><input type="radio" name="ct" value="collection"> Collection</label>` : ''}
+        <label for="dp">Delivery place or directions</label>
+        <input id="dp" required value="${c.default_delivery_place || ''}" placeholder="e.g. LUANAR hostel name, Bunda trading centre">
+        <div class="field-row">
+          <div><label for="dd">Preferred date</label><input id="dd" type="date" required min="${isoDate()}" value="${nextSaturday()}"></div>
+          <div><label for="pm">How you plan to pay</label><select id="pm">${Object.entries(PAY_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).joinRaw()}</select></div>
+        </div>
+        <label class="check"><input type="checkbox" id="ur"> This order is urgent</label>
+        <label for="nt">Note for the business (optional)</label>
+        <textarea id="nt" placeholder="Extra instructions, size, colour, directions..."></textarea>
+        <div class="notice" style="margin-top:12px"><b>No online payment.</b> After you tap Send order, you can tap <b>Chat with Owner</b> right away to confirm details and discuss pricing for this order.</div>
+        <p class="err" id="msg" role="alert"></p>
+        <button class="btn block" type="submit" style="margin-top:10px">Send order</button>
+      </form>
+    ` : h`
+      <div class="card center" style="margin-top:18px">
+        <h3 style="margin-top:0">Ready to send your order?</h3>
+        <p>Sign in so we know where to deliver and so you can chat with the owner about your order.</p>
+        <a class="btn" href="#/login?next=%2Fcart">Sign in to send order</a>
+      </div>
+    `) : ''}`);
+
+    $('#cf', ctx.view)?.addEventListener('submit', (e) => {
       e.preventDefault();
-      cart.add({ name: $('#cn').value.trim(), qty: Number($('#cq').value) || 1, unit: $('#cu').value, market: $('#cm').value, note: 'Requested item' });
+      const name = $('#cn', ctx.view).value.trim();
+      if (!name) return;
+      cart.add({ name, qty: Number($('#cq', ctx.view).value) || 1, unit: $('#cu', ctx.view).value, market: $('#cm', ctx.view).value, note: 'Custom order' });
+      toast(`${name} added to your order.`, 'success');
       draw();
     });
+
+    $('#sendOrderForm', ctx.view)?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await guard($('button[type=submit]', e.target), async () => {
+        const currentItems = cart.get();
+        if (!currentItems.length) return;
+        const payload = {
+          order: {
+            customer_id: c.id,
+            markets,
+            delivery_place: $('#dp', ctx.view).value.trim(),
+            delivery_date: $('#dd', ctx.view).value,
+            urgent: $('#ur', ctx.view).checked,
+            collection_type: ($('input[name=ct]:checked', ctx.view) || { value: 'delivery' }).value,
+            payment_method: $('#pm', ctx.view).value,
+            notes: $('#nt', ctx.view).value.trim() || null,
+          },
+          items: currentItems,
+        };
+        if (!navigator.onLine) {
+          queue.add('order', payload);
+          cart.clear();
+          toast('You are offline. Your order will be sent automatically when you are back online.');
+          go('/account/orders');
+          return;
+        }
+        const order = await submitOrder(payload);
+        cart.clear();
+        go('/sent/' + order.id);
+      });
+    });
   };
+
   draw();
   on(ctx.view, 'click', '.qty [data-d]', (e, b) => {
     const k = b.closest('[data-k]').dataset.k; const i = cart.get().find((x) => x.key === k);
@@ -147,45 +268,8 @@ export async function submitOrder(p) {
 }
 queue.register('order', submitOrder);
 
-export async function review(ctx) {
-  const items = cart.get();
-  if (!items.length) { go('/cart'); return; }
-  const c = state.customer;
-  const markets = [...new Set(items.map((i) => i.market).filter(Boolean))];
-  const collection = flag('collection_enabled');
-  ctx.render(h`<h1>Review your order</h1>
-  <div class="grid g2"><div>
-    <div class="card"><h3>Items</h3>${items.map((i) => h`<div class="row between" style="border-bottom:1px solid var(--line);padding:6px 0"><span>${i.name}${i.note ? h` <span class="small muted">(${i.note})</span>` : ''}</span><b>${num(i.qty)} ${i.unit}</b></div>`)}<p><a href="#/cart">Change items</a></p></div>
-    <div class="summary" style="margin-top:14px;border:2px solid var(--orange)">
-      <b>Pricing is discussed in chat</b>
-      <br><span class="small">We do not display prices, costs, or fees in the app. After you place your order, we will reply in your order chat to confirm availability, delivery, and pricing directly with you.</span>
-    </div>
-  </div>
-  <form class="card" id="f"><h3>Your details</h3>
-    <p class="small muted">Name: <b>${c.name}</b> &middot; Phone: <b>${c.phone || 'not set'}</b> &middot; <a href="#/account/profile/edit">Edit</a></p>
-    ${collection ? h`<label>How do you want to receive it?</label><label class="check"><input type="radio" name="ct" value="delivery" checked> Delivery</label><label class="check"><input type="radio" name="ct" value="collection"> Collection</label>` : ''}
-    <label for="dp">Delivery place or directions</label><input id="dp" required value="${c.default_delivery_place || ''}" placeholder="e.g. LUANAR hostel name, Bunda trading centre">
-    <div class="field-row"><div><label for="dd">Preferred date</label><input id="dd" type="date" required min="${isoDate()}" value="${nextSaturday()}"></div>
-    <div><label for="pm">How you plan to pay</label><select id="pm">${Object.entries(PAY_LABEL).map(([k, v]) => `<option value="${k}">${v}</option>`).joinRaw()}</select></div></div>
-    <label class="check"><input type="checkbox" id="ur"> This order is urgent</label>
-    <label for="nt">Note for the business (optional)</label><textarea id="nt"></textarea>
-    <div class="notice" style="margin-top:12px">Your order stays <b>inside the app</b>. No online payment — we will send you an <b>email confirmation</b> and reply inside your <b>order chat</b> to confirm everything.</div>
-    <p class="err" id="msg" role="alert"></p>
-    <button class="btn block" type="submit" style="margin-top:10px">Place order in the app</button></form></div>`);
-  $('#f', ctx.view).addEventListener('submit', async (e) => {
-    e.preventDefault();
-    await guard($('button[type=submit]', e.target), async () => {
-      const payload = {
-        order: { customer_id: c.id, markets, delivery_place: $('#dp').value.trim(), delivery_date: $('#dd').value, urgent: $('#ur').checked,
-          collection_type: ($('input[name=ct]:checked') || { value: 'delivery' }).value, payment_method: $('#pm').value, notes: $('#nt').value.trim() || null },
-        items,
-      };
-      if (!navigator.onLine) { queue.add('order', payload); cart.clear(); toast('You are offline. Your order will be saved when you are back online.'); go('/account/orders'); return; }
-      const order = await submitOrder(payload);
-      cart.clear();
-      go('/sent/' + order.id);
-    });
-  });
+export async function review() {
+  go('/cart');
 }
 
 export function orderMessage(o, items) {
@@ -207,13 +291,14 @@ export async function sent(ctx) {
   const { data: o } = await sb.from('orders').select('*').eq('id', ctx.params.id).maybeSingle();
   if (!o) { go('/account/orders'); return; }
   const { data: it } = await sb.from('order_items').select('*').eq('order_id', ctx.params.id).order('created_at');
-  ctx.render(h`<div class="narrow center"><div class="card"><div style="font-size:3rem">&#9989;</div><h1>Order sent in the app!</h1>
+  ctx.render(h`<div class="narrow center"><div class="card"><div style="font-size:3rem">&#9989;</div><h1>Order sent!</h1>
   <p>Order <b>${o.order_code}</b></p><p><span class="badge st-new">Pending</span></p>
-  <p>Your order has been received and we have been notified. We will reply right inside your <b>order chat</b> to confirm your items, delivery, and discuss pricing. You will also get email updates when your order moves forward.</p>
+  <p>Your order has been received and we have been notified. Tap <b>Chat with Owner</b> below to discuss this order directly, or check <b>Orders</b> anytime to track delivery.</p>
   <div style="text-align:left;margin:14px 0">${itemsTable(it || [])}</div>
   <div class="row" style="justify-content:center;margin-top:14px">
-    <a class="btn" href="#/account/orders/${o.id}">Open order chat &amp; track</a>
-    <a class="btn ghost" href="#/shop">Continue shopping</a>
+    <a class="btn" href="#/account/orders/${o.id}?chat=1">&#128172; Chat with Owner</a>
+    <a class="btn navy" href="#/account/orders/${o.id}">Track order</a>
+    <a class="btn ghost" href="#/shop">Open Shop</a>
   </div>
   <p class="small muted" style="margin-top:12px">Need quick help? You can also <a href="#/help">visit Help</a> to ask a question on WhatsApp.</p></div></div>`);
 }

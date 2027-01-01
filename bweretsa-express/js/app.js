@@ -99,20 +99,31 @@ function renderShell() {
       <div class="small" style="margin-top:6px">No online payment. You pay the business directly, outside the app.</div>
     </div></footer>
     <nav class="tabs" aria-label="App tabs">
-      <a href="#/" data-p="/"><b>&#8962;</b>Home</a><a href="#/search" data-p="/search"><b>&#128269;</b>Search</a>
-      <a href="#/account/orders" data-p="/account/orders"><b>&#128230;</b>Orders</a><a href="#/account" data-p="/account"><b>&#128100;</b>Profile</a>
+      <a href="#/" data-p="/"><b>&#8962;</b>Home</a>
+      <a href="#/shop" data-p="/shop"><b>&#128717;</b>Shop</a>
+      <a href="#/cart" data-p="/cart"><b>&#128722;</b>Cart<span class="tab-badge" id="tabCartCount" ${cart.count() ? '' : 'hidden'}>${cart.count()}</span></a>
+      <a href="#/account/orders" data-p="/account/orders"><b>&#128230;</b>Orders</a>
+      <a href="#/account" data-p="/account"><b>&#128100;</b>Profile</a>
     </nav>`.toString();
   if (installEvent) $('#installBtn').hidden = false;
   highlightNav();
 }
 function highlightNav() {
   const { path } = hashParts();
-  const act = (a) => a.dataset.p === path || (a.dataset.p !== '/' && a.dataset.p !== '/admin' && path.startsWith(a.dataset.p + '/'));
+  const act = (a) => {
+    const p = a.dataset.p;
+    if (p === path) return true;
+    if (p === '/shop' && (path.startsWith('/shop/') || path.startsWith('/product/') || path === '/search')) return true;
+    if (p === '/cart' && (path === '/review' || path.startsWith('/sent/'))) return true;
+    return p !== '/' && p !== '/admin' && path.startsWith(p + '/');
+  };
   $$('#nav [data-p], .tabs [data-p], .side [data-p]').forEach((a) => a.classList.toggle('active', act(a)));
 }
 function updateBadges() {
+  const count = cart.count();
   const c = $('#bellCount'); if (c) { c.textContent = state.unread; c.hidden = !state.unread; }
-  const k = $('#cartCount'); if (k) { k.textContent = cart.count(); k.hidden = !cart.count(); }
+  const k = $('#cartCount'); if (k) { k.textContent = count; k.hidden = !count; }
+  const tk = $('#tabCartCount'); if (tk) { tk.textContent = count; tk.hidden = !count; }
 }
 
 // ------------------------------------------------------------ routing
@@ -324,7 +335,7 @@ async function boot() {
         location.reload();
       }
     });
-    navigator.serviceWorker.register('/sw.js?v=30', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=31', { updateViaCache: 'none' }).then((reg) => { reg.update().catch(() => {}); }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data?.type === 'BX_NAV' && typeof e.data.link === 'string') {
         const l = e.data.link;

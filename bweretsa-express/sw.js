@@ -1,13 +1,13 @@
 // Service worker: keeps the app files and core images on the phone so the app opens even without internet.
 // Change CACHE to a new number every time you publish updated app files.
-const CACHE = 'bx-v30';
+const CACHE = 'bx-v31';
 const ASSETS = [
   '/', 'index.html', 'css/styles.css', 'logo.svg', 'logo-mark.svg', 'manifest.webmanifest',
   'icons/bweretsa-icon.jpg', 'icons/bweretsa-logo-full.jpg',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'products/cat-agri.jpg', 'products/cat-audio.jpg', 'products/cat-fashion.jpg',
   'products/cat-food.jpg', 'products/cat-house.jpg', 'products/cat-student.jpg',
-  'products/tomatoes-real.jpg', 'products/cooking-oil.jpg', 'products/irish-potatoes-real.jpg',
+  'products/bonya-fish.jpg', 'products/tomatoes-real.jpg', 'products/cooking-oil.jpg', 'products/irish-potatoes-real.jpg',
   'js/app.js', 'js/lib.js', 'js/data.js', 'js/pricing.js', 'js/config.js',
   'js/chat.js', 'js/stickman.js', 'js/notify.js', 'js/catalog.js', 'js/theme.js',
   'js/pages/shared.js', 'js/pages/public.js', 'js/pages/shop.js', 'js/pages/account.js',

@@ -38,29 +38,58 @@ export async function orders(ctx) {
   const { data, error } = await sb.from('orders').select('*').eq('customer_id', state.customer.id).order('created_at', { ascending: false });
   if (error) throw error;
   const all = data || [];
-  const tab = ctx.query.t === 'past' ? 'past' : 'current';
-  const list = all.filter((o) => (tab === 'current' ? ACTIVE.includes(o.status) : !ACTIVE.includes(o.status)));
-  ctx.render(h`<h1>My orders</h1>
-  <div class="chips"><a class="chip ${tab === 'current' ? 'active' : ''}" href="#/account/orders">Current (${all.filter((o) => ACTIVE.includes(o.status)).length})</a><a class="chip ${tab === 'past' ? 'active' : ''}" href="#/account/orders?t=past">Past orders and history (${all.filter((o) => !ACTIVE.includes(o.status)).length})</a></div>
-  ${list.length ? h`<div class="grid g2">${list.map((o) => h`<div class="card"><div class="row between"><b>${o.order_code}</b>${statusBadge(o.status)}</div>
-    <p class="small muted">Placed ${fmtDate(o.created_at)} &middot; For ${fmtDate(o.delivery_date)}</p><p class="small">${statusText(o)}</p>
-    <div class="row"><a class="btn sm" href="#/account/orders/${o.id}">${ACTIVE.includes(o.status) ? 'Track order' : 'View details'}</a>${ACTIVE.includes(o.status) ? '' : h`<button class="btn sm ghost" data-re="${o.id}">Order again</button>`}</div></div>`)}</div>`
-    : h`<div class="card center"><h3>${tab === 'current' ? 'No current orders' : 'No past orders yet'}</h3><p>${tab === 'current' ? 'Browse our products to place a new order.' : 'Your finished orders will appear here.'}</p><a class="btn" href="#/shop">Browse products</a></div>`}`);
+  const activeList = all.filter((o) => ACTIVE.includes(o.status));
+  const historyList = all.filter((o) => !ACTIVE.includes(o.status));
+
+  const orderCard = (o, isActive) => h`<div class="card">
+    <div class="row between"><b>${o.order_code}</b>${statusBadge(o.status)}</div>
+    <p class="small muted">Placed ${fmtDate(o.created_at)} &middot; For ${fmtDate(o.delivery_date)}</p>
+    <p class="small">${statusText(o)}</p>
+    <div class="row">
+      <a class="btn sm" href="#/account/orders/${o.id}">${isActive ? 'Track & message' : 'View details'}</a>
+      ${isActive ? h`<a class="btn sm ghost" href="#/account/orders/${o.id}?chat=1">&#128172; Message</a>` : h`<button class="btn sm ghost" data-re="${o.id}">Order again</button>`}
+    </div>
+  </div>`;
+
+  ctx.render(h`<h1>Orders</h1>
+  <div class="chips" style="margin-bottom:14px">
+    <button type="button" class="chip active" data-jump="#activeOrdersSec">Active orders (${activeList.length})</button>
+    <button type="button" class="chip" data-jump="#orderHistorySec">Order history (${historyList.length})</button>
+  </div>
+
+  <section id="activeOrdersSec">
+    <h2>Active orders</h2>
+    ${activeList.length
+      ? h`<div class="grid g2">${activeList.map((o) => orderCard(o, true))}</div>`
+      : h`<div class="card center"><h3>No active orders</h3><p>Open Shop to place a new order, or finish sending items in your Cart.</p><a class="btn" href="#/shop">Open Shop</a> <a class="btn ghost" href="#/cart">Open Cart</a></div>`}
+  </section>
+
+  <section id="orderHistorySec" style="margin-top:22px">
+    <h2>Order history</h2>
+    ${historyList.length
+      ? h`<div class="grid g2">${historyList.map((o) => orderCard(o, false))}</div>`
+      : h`<div class="card center"><p class="muted" style="margin:0">Your delivered and past orders will appear here.</p></div>`}
+  </section>`);
+
+  on(ctx.view, 'click', '[data-jump]', (e, b) => {
+    const el = $(b.dataset.jump, ctx.view);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   on(ctx.view, 'click', '[data-re]', (e, b) => guard(b, () => reorder(b.dataset.re)));
 }
 async function reorder(id) {
   const { data } = await sb.from('order_items').select('*').eq('order_id', id);
   (data || []).forEach((i) => cart.add({ product_id: i.product_id, name: i.item_name, unit: i.unit, qty: i.quantity, market: i.market || '', note: i.note || '' }));
-  toast('Items added to your order. Please check them.', 'success'); go('/cart');
+  toast('Items added to your cart. Please check them.', 'success'); go('/cart');
 }
 
 export async function orderDetail(ctx) {
   const b = await loadOrderBundle(ctx.params.id);
   const o = b.order;
-  if (!o) { ctx.render(h`<div class="card center"><h2>Order not found</h2><a class="btn" href="#/account/orders">My orders</a></div>`); return; }
+  if (!o) { ctx.render(h`<div class="card center"><h2>Order not found</h2><a class="btn" href="#/account/orders">Orders</a></div>`); return; }
   const canCancel = ['new', 'confirmed'].includes(o.status);
   const canRate = ['delivered', 'paid'].includes(o.status) && !b.feedback;
-  ctx.render(h`<p><a href="#/account/orders">&larr; My orders</a></p>
+  ctx.render(h`<p><a href="#/account/orders">&larr; Orders</a></p>
   <div class="row between"><h1 style="margin:0">${o.order_code}</h1>${statusBadge(o.status)}</div>
   <p class="muted">Placed ${fmtDateTime(o.created_at)} &middot; ${o.collection_type === 'collection' ? 'Collection' : 'Delivery'}: ${o.delivery_place} on ${fmtDate(o.delivery_date)}${o.urgent ? ' (urgent)' : ''}</p>
   <div class="card">${trackBar(o.status)}<p><b>${statusText(o)}</b></p>
@@ -76,6 +105,9 @@ export async function orderDetail(ctx) {
     : b.feedback ? h`<div class="card"><h3>Your rating</h3><p>${stars(b.feedback.rating)} ${b.feedback.comment || ''}</p><p class="small muted">${b.feedback.approved ? 'Shown on the website.' : 'Thank you. Ratings appear on the website only after the business approves them.'}</p></div>` : ''}
   <h3 style="margin-top:18px" id="chat-heading">Chat about this order</h3><p class="small muted">Send messages directly to Bweretsa Express inside the app — we will confirm availability, delivery, and discuss pricing here.</p><div id="chat"></div>`);
   if (b.conv) { const stop = await mountChat($('#chat', ctx.view), b.conv.id); ctx.onLeave(stop); }
+  if (ctx.query.chat === '1') {
+    setTimeout(() => { $('#chat-heading', ctx.view)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+  }
   $('#again')?.addEventListener('click', (e) => guard(e.target, () => reorder(o.id)));
   $('#cancel')?.addEventListener('click', async () => {
     if (!(await confirmBox('Cancel this order?', 'Yes, cancel'))) return;

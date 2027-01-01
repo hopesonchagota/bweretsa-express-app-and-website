@@ -139,13 +139,11 @@ export async function home(ctx) {
 
 async function dashboard(ctx) {
   const c = state.customer;
-  let cats = { data: [] }, prod = { data: [] }, ords = { data: [] }, loy = { data: null }, tes = { data: [] }, rev = { data: [] }, gal = { data: [] }, rating = { data: null };
+  let prod = { data: [] }, loy = { data: null }, tes = { data: [] }, rev = { data: [] }, gal = { data: [] }, rating = { data: null };
   if (sb && navigator.onLine && !state.offline) {
     try {
-      [cats, prod, ords, loy, tes, rev, gal, rating] = await Promise.all([
-        sb.from('categories').select('*').eq('active', true).order('sort'),
-        sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort').limit(6),
-        sb.from('orders').select('*').eq('customer_id', c.id).not('status', 'in', '(delivered,paid,cancelled)').order('created_at', { ascending: false }).limit(3),
+      [prod, loy, tes, rev, gal, rating] = await Promise.all([
+        sb.from('products').select('*').eq('active', true).neq('availability', 'out').order('sort'),
         sb.rpc('my_loyalty'),
         sb.from('testimonials').select('*').eq('visible', true).order('created_at', { ascending: false }).limit(3),
         sb.from('public_reviews').select('*').order('created_at', { ascending: false }).limit(3),
@@ -154,41 +152,56 @@ async function dashboard(ctx) {
       ]);
     } catch { /* offline fallback uses bundled catalogue */ }
   }
-  const merged = mergeCatalogue(cats.error ? [] : (cats.data || []), prod.error ? [] : (prod.data || []));
-  const categories = merged.categories;
-  const products = merged.products
-    .filter((p) => p.availability !== 'out')
-    .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.sort ?? 99) - (b.sort ?? 99))
-    .slice(0, 3);
-  const active = ords.data || [], l = loy.data;
-  const first = (c.name || '').split(' ')[0];
-  ctx.render(h`<h1>Hello, ${first}</h1>
-  <form id="sf" class="row" style="margin-bottom:12px"><input id="q" type="search" placeholder="Search for a product" aria-label="Search products" style="flex:1;min-width:200px"><button class="btn" type="submit">Search</button></form>
-  ${categories.length ? h`<div class="chips">${categories.map((x) => h`<a class="chip" href="#/shop/c/${x.id}">${x.name}</a>`)}</div>` : ''}
-  <h2>Your active orders</h2>
-  ${active.length ? h`<div class="grid g3">${active.map((o) => h`<a class="card" href="#/account/orders/${o.id}" style="text-decoration:none;color:inherit"><b>${o.order_code}</b> <span class="badge st-${o.status}">${STATUS_LABEL[o.status]}</span><p class="small muted">${statusText(o)}</p></a>`)}</div>`
-    : h`<div class="card"><p>You have no active orders. <a href="#/shop">Browse products</a> to start one.</p></div>`}
-  ${l ? h`<p class="small muted" style="margin-top:10px">Loyalty level: <b>${l.level}</b>${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
-  <div class="row between" style="margin-top:18px"><h2>Featured products</h2><a href="#/shop">See all</a></div>
-  <div class="grid g3">${products.map(productCard)}</div>
-  ${testimonialsSection({ testimonials: tes.data || [], reviews: rev.data || [], gallery: gal.data || [], rating: rating.data })}
-  <div class="card" style="margin-top:18px"><h3>Need help?</h3><p>Ask a question or report an order issue.</p><a class="btn ghost" href="#/account/messages">Chat with us</a> <a class="btn ghost" href="#/help">Help and questions</a></div>`);
-  $('#sf', ctx.view).addEventListener('submit', (e) => { e.preventDefault(); go('/search?q=' + encodeURIComponent($('#q').value.trim())); });
+  const merged = mergeCatalogue([], prod.error ? [] : (prod.data || []));
+  const bonya = merged.products.find((p) => /bonya|dried\s*fish/i.test(p.name || ''));
+  const tomato = merged.products.find((p) => /tomato/i.test(p.name || ''));
+  const products = [bonya, tomato].filter(Boolean);
+  if (products.length < 2) {
+    for (const p of merged.products) {
+      if (products.length >= 2) break;
+      if (!products.some((x) => x.id === p.id)) products.push(p);
+    }
+  }
+  const l = loy.data;
+  const first = (c.name || '').split(' ')[0] || 'friend';
+  ctx.render(h`
+  <section class="card" style="margin-bottom:16px">
+    <div class="row between" style="align-items:flex-start;gap:12px">
+      <div>
+        <h1 style="margin:0 0 4px">Hello, ${first}</h1>
+        <p class="small muted" style="margin:0">${c.customer_code ? `Customer ID ${c.customer_code} · ` : ''}${c.default_delivery_place ? `Delivery area: ${c.default_delivery_place}` : 'Welcome back to Bweretsa Express'}</p>
+        ${l ? h`<p class="small" style="margin:6px 0 0">Loyalty level: <b>${l.level}</b>${l.orders_to_next ? ` · ${l.orders_to_next} more completed order(s) to reach ${l.next_level}` : ''}</p>` : ''}
+      </div>
+      <div class="row" style="gap:8px">
+        <a class="btn sm ghost" href="#/account">My profile</a>
+        <a class="btn sm" href="#/shop">Open Shop</a>
+      </div>
+    </div>
+  </section>
+  <section class="block" id="homeVideoSection">
+    ${raw(stickmanBlock('tutorial'))}
+  </section>
+  <section class="block" id="homeFeaturedSection">
+    <div class="row between"><h2>Featured products</h2><a href="#/shop">See all in Shop</a></div>
+    <div class="grid g2">${products.map(productCard)}</div>
+  </section>
+  ${testimonialsSection({ testimonials: tes.data || [], reviews: rev.data || [], gallery: gal.data || [], rating: rating.data })}`);
   bindProductActions(ctx.view, products);
+  ctx.onLeave(bindStickmanPlayers(ctx.view));
 }
 
 export async function how(ctx) {
   const v = introVideo();
   ctx.render(h`<h1>How it works</h1>
   <div style="margin-top:12px">${raw(stickmanBlock('tutorial'))}</div>
-  <div class="grid g3 steps" style="margin:22px 0"><div class="card"><h3>1. Browse or search</h3><p>Tap <b>Shop</b> or <b>Search</b> to find what you need, then tap <b>Add to order</b> on every item.</p></div>
-  <div class="card"><h3>2. Custom order</h3><p>Need something not listed? Open <b>Cart</b>, tap <b>Request an item that is not in the catalogue</b>, type the item name, quantity, and tap <b>Add to my order</b>.</p></div>
-  <div class="card"><h3>3. Place, chat &amp; track</h3><p>Tap <b>Review order</b>, enter your delivery place and date, and tap <b>Place order in the app</b>. We reply in your order chat and send email updates until delivered.</p></div></div>
+  <div class="grid g3 steps" style="margin:22px 0"><div class="card"><h3>1. Open Shop</h3><p>Tap <b>Shop</b> at the bottom to search products, browse categories, or scroll down to <b>Customize your order</b> for items not listed.</p></div>
+  <div class="card"><h3>2. Open Cart &amp; send</h3><p>Tap <b>Cart</b> to view <b>My orders</b> (not sent yet), add any custom item, enter your delivery place and date, and tap <b>Send order</b>.</p></div>
+  <div class="card"><h3>3. Chat &amp; track in Orders</h3><p>Tap <b>Chat with Owner</b> right after sending. Later, open <b>Orders</b> to check <b>Active orders</b> and <b>Order history</b>, track steps, and message us anytime.</p></div></div>
   <div class="grid g2"><div class="card"><h3>What to expect</h3><ul><li>We do not show prices or fees in the app — everything is discussed directly in your order chat before we buy.</li><li>There is <b>no online payment</b>. You pay the business directly, outside the app.</li><li>You get <b>email updates</b> when your order is received, bought, in transit, or delivered — even when the app is closed.</li></ul></div>
-  <div class="card"><h3>Where &amp; when we shop</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b>, and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p>Follow every step inside <b>My orders</b>: <b>Pending</b> → <b>Bought</b> → <b>In Transit</b> → <b>Delivered</b>.</p></div></div>
+  <div class="card"><h3>Where &amp; when we shop</h3><p>We buy at <b>Mitundu Market</b>, in <b>Lilongwe Town</b>, and at Waka Waka Market on the way to Town. The usual working day is <b>Saturday</b>.</p><p>Follow every step inside <b>Orders</b>: <b>Pending</b> → <b>Bought</b> → <b>In Transit</b> → <b>Delivered</b>.</p></div></div>
   <div style="margin-top:18px">${raw(adVideoBlock())}</div>
   ${v ? h`<div style="margin-top:14px">${videoBlock(v)}</div>` : ''}
-  <p class="center" style="margin-top:22px">${state.session ? h`<a class="btn" href="#/shop">Browse products</a>` : h`<a class="btn" href="#/agree">Continue</a> <a class="btn ghost" href="#/login">I already have an account</a>`}</p>`);
+  <p class="center" style="margin-top:22px">${state.session ? h`<a class="btn" href="#/shop">Open Shop</a>` : h`<a class="btn" href="#/agree">Continue</a> <a class="btn ghost" href="#/login">I already have an account</a>`}</p>`);
   bindVideo(ctx.view);
   ctx.onLeave(bindStickmanPlayers(ctx.view));
 }

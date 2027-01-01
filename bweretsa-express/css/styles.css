@@ -33,8 +33,9 @@ body.has-tabs main{padding-bottom:84px}
 /* bottom tabs (customers on phones) */
 .tabs{display:none}
 @media(max-width:860px){body.has-tabs .tabs{display:flex;position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);z-index:40;padding-bottom:env(safe-area-inset-bottom)}
-.tabs a{flex:1;text-align:center;padding:8px 2px;text-decoration:none;color:var(--mute);font-size:.72rem;font-weight:600;position:relative}
-.tabs a b{display:block;font-size:1.25rem;line-height:1.2}
+.tabs a{flex:1;text-align:center;padding:8px 1px;text-decoration:none;color:var(--mute);font-size:.68rem;font-weight:600;position:relative;white-space:nowrap}
+.tabs a b{display:block;font-size:1.2rem;line-height:1.2}
+.tabs a .tab-badge{position:absolute;top:2px;left:50%;margin-left:6px;background:var(--orange);color:var(--navy);font-size:.65rem;font-weight:800;min-width:17px;height:17px;line-height:17px;border-radius:99px;padding:0 4px}
 .tabs a.active{color:var(--navy)}.tabs a.active b{color:var(--orange)}}
 /* hero and splash */
 .hero{background:linear-gradient(135deg,var(--navy),var(--navy2));color:#fff;padding:36px 0 42px;border-radius:0 0 22px 22px}
